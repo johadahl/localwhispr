@@ -155,6 +155,7 @@ async function setup(t) {
     clipsDir: path.join(root, "clips"),
   });
   const changed = [];
+  const peopleChanged = [];
   let recordingNote = null;
   const service = new PeopleService({
     database,
@@ -162,6 +163,7 @@ async function setup(t) {
     voiceClips,
     isNoteRecording: (noteId) => noteId === recordingNote,
     onNoteChanged: (noteId) => changed.push(noteId),
+    onPeopleChanged: () => peopleChanged.push(Date.now()),
   });
   const transcriptOf = () => JSON.parse(database.getNote(1).transcript);
   return {
@@ -172,6 +174,7 @@ async function setup(t) {
     tomasId,
     recordingId,
     changed,
+    peopleChanged,
     transcriptOf,
     setRecording: (id) => {
       recordingNote = id;
@@ -592,6 +595,73 @@ test("undo reverts a clip move and can't bring back a removed clip", { skip }, a
   assert.deepEqual(service.undoAnswer(gone.undoId), { success: false, error: "cannot_undo" });
 });
 
+test("Not P on an unverified clip can be undone", { skip }, async (t) => {
+  const { service, tomasId, database, recordingId, voiceClips } = await setup(t);
+  const filePath = path.join(voiceClips.clipsDir, `${tomasId}`, "kept.ogg");
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, "ogg");
+  const clip = addClip(database, tomasId, mix(1), {
+    noteId: 1,
+    recordingId,
+    startMs: T0 + 200,
+    endMs: T0 + 3800,
+    origin: "speaker",
+    filePath,
+  });
+  const card = service.get(`p:${tomasId}`).suggestions.find((entry) => entry.clipId === clip.id);
+  const gone = await service.answer({ key: `p:${tomasId}`, suggestion: card, answer: "not" });
+  assert.equal(database.voice.getClip(clip.id), null);
+  assert.equal(fs.existsSync(filePath), false);
+  assert.deepEqual(service.undoAnswer(gone.undoId), { success: true });
+  assert.deepEqual(database.voice.getClip(clip.id), clip);
+  assert.equal(fs.readFileSync(filePath, "utf8"), "ogg");
+  assert.deepEqual(heldFiles(voiceClips), []);
+});
+
+test("a yes on a clip that belongs to someone else is refused", { skip }, async (t) => {
+  const { service, tomasId, database, recordingId, raw } = await setup(t);
+  const kimId = addProfile(raw, "Kim", "kim@example.com", mix(0, 1));
+  const clip = addClip(database, kimId, mix(0, 1), {
+    noteId: 1,
+    recordingId,
+    startMs: T0 + 4200,
+    endMs: T0 + 7800,
+    origin: "speaker",
+  });
+  const card = service.get(`p:${kimId}`).suggestions.find((entry) => entry.clipId === clip.id);
+  await assert.rejects(service.answer({ key: `p:${tomasId}`, suggestion: card, answer: "yes" }), {
+    code: "clip_not_found",
+  });
+  assert.equal(database.voice.getClip(clip.id).verified, null);
+  assert.equal(database.voice.getClip(clip.id).profile_id, kimId);
+});
+
+test("undo says it can't when a held clip won't go back", { skip }, async (t) => {
+  const fixture = await answerOverTomasClip(t);
+  const { service, result, voiceClips } = fixture;
+  await voiceClips.whenIdle();
+  voiceClips.restoreClip = () => false;
+  const after = snapshot(fixture);
+  assert.deepEqual(service.undoAnswer(result.undoId), { success: false, error: "cannot_undo" });
+  assert.deepEqual(snapshot(fixture).transcript, after.transcript);
+});
+
+test("a clip whose file couldn't be written tells People to reload", { skip }, async (t) => {
+  for (const written of [
+    () => Promise.resolve(false),
+    () => Promise.reject(new Error("disk full")),
+  ]) {
+    const fixture = await setupVoices(t);
+    const { service, ingvarId, voiceClips, peopleChanged } = fixture;
+    const confirm = voiceClips.confirmWithEmbedding.bind(voiceClips);
+    voiceClips.confirmWithEmbedding = (request) => ({ ...confirm(request), written: written() });
+    const card = cardAt(service.get(`p:${ingvarId}`), 0.2);
+    await service.answer({ key: `p:${ingvarId}`, suggestion: card, answer: "yes" });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(peopleChanged.length, 1);
+  }
+});
+
 test("recent answers' groups are passed to the queue", { skip }, async (t) => {
   const { service } = await setup(t);
   const kim = service.list().find((person) => person.name === "Kim");
@@ -843,6 +913,20 @@ test("a held clip file goes when its undo record leaves the log", { skip }, asyn
     success: false,
     error: "undo_not_found",
   });
+});
+
+test("an answer still lands when an old held file can't be released", { skip }, async (t) => {
+  const fixture = await answerOverTomasClip(t);
+  const { service, tomasId, voiceClips } = fixture;
+  await voiceClips.whenIdle();
+  voiceClips.releaseHeld = () => {
+    throw new Error("EBUSY");
+  };
+  const card = cardAt(service.get(`p:${tomasId}`), 10.2);
+  for (let count = 0; count < 20; count += 1) {
+    const result = await service.answer({ key: `p:${tomasId}`, suggestion: card, answer: "not" });
+    assert.equal(typeof result.undoId, "string");
+  }
 });
 
 test("undo can't bring back a dropped clip whose file is gone", { skip }, async (t) => {

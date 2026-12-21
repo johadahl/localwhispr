@@ -1370,6 +1370,7 @@ class IPCHandlers {
           broadcastToWindows("note-updated", note);
           if (!note.deleted_at) this._asyncMirrorWrite?.(note);
         },
+        onPeopleChanged: () => broadcastToWindows("people-changed"),
       });
     }
     return this._peopleService;
@@ -2524,6 +2525,7 @@ class IPCHandlers {
           this._tryAutoLabelOneOnOne(id);
           this._refreshMeetingSpeakerConfigFromNote(id, result.note);
         }
+        if (updates.transcript !== undefined) void this.lineVoiceprints.enqueueNote(id);
       }
       return result;
     });

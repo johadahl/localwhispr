@@ -1,4 +1,5 @@
 const { randomUUID } = require("crypto");
+const debugLogger = require("./debugLogger");
 const {
   SELF_KEY,
   lineKey,
@@ -101,7 +102,6 @@ const emptyRecord = (noteId, key = null) => ({
   previousReview: null,
   rejectionIds: [],
   clipChange: null,
-  removedClip: null,
   movedSegments: [],
 });
 
@@ -113,6 +113,7 @@ class PeopleService {
     getRetentionDays = () => 30,
     isNoteRecording = () => false,
     onNoteChanged = () => {},
+    onPeopleChanged = () => {},
     similarity = cosine,
   }) {
     this.database = database;
@@ -121,6 +122,7 @@ class PeopleService {
     this.getRetentionDays = getRetentionDays;
     this.isNoteRecording = isNoteRecording;
     this.onNoteChanged = onNoteChanged;
+    this.onPeopleChanged = onPeopleChanged;
     this.similarity = similarity;
     this._cache = null;
     this._dirty = true;
@@ -419,7 +421,15 @@ class PeopleService {
   }
 
   _discard(record) {
-    this.voiceClips.releaseHeld(record.droppedClips);
+    try {
+      this.voiceClips.releaseHeld(record.droppedClips);
+    } catch (error) {
+      debugLogger.warn(
+        "Held voice clips could not be released",
+        { error: error.message },
+        "speaker"
+      );
+    }
   }
 
   _reject(person, noteId, scope) {
@@ -496,9 +506,13 @@ class PeopleService {
       window: { start: voiceprint.startMs, end: voiceprint.endMs },
     });
     if (!result) return null;
-    void result.written.then((ok) => {
-      if (!ok) this._touch();
-    });
+    const failed = () => {
+      this._touch();
+      this.onPeopleChanged();
+    };
+    void Promise.resolve(result.written).then((ok) => {
+      if (!ok) failed();
+    }, failed);
     return {
       profileId: result.profileId,
       clipIds: result.clipId != null ? [result.clipId] : [],
@@ -581,9 +595,13 @@ class PeopleService {
     }
     if (clip.note_id != null && this.isNoteRecording(clip.note_id)) throw personError("recording");
     const record = emptyRecord(clip.note_id);
+    if (!this._clipBelongsTo(clip, person)) {
+      this._touch();
+      throw personError("clip_not_found");
+    }
     if (answer === "not") {
-      this.voiceClips.removeClip(clip.id);
-      record.removedClip = clip;
+      const held = this.voiceClips.removeClip(clip.id, { hold: true });
+      if (held) record.droppedClips = [held];
       return { success: true, clipIds: [], undoId: this._remember(record) };
     }
     const target = this._resolveTarget(person, answer);
@@ -604,6 +622,11 @@ class PeopleService {
       previousVerified: clip.verified ?? null,
     };
     return { success: true, profileId, clipIds: [clip.id], undoId: this._remember(record) };
+  }
+
+  _clipBelongsTo(clip, person) {
+    if (person.isSelf) return clip.profile_id === (this.voice.getSelfProfile()?.id ?? null);
+    return person.profileId != null && clip.profile_id === person.profileId;
   }
 
   _clipTargetProfileId(target, clip) {
@@ -645,11 +668,13 @@ class PeopleService {
       return { success: false, error: "recording" };
     }
     this._undo.splice(index, 1);
-    if (
-      record.removedClip ||
-      !record.droppedClips.every((row) => this.voiceClips.canRestoreClip(row))
-    ) {
+    if (!record.droppedClips.every((row) => this.voiceClips.canRestoreClip(row))) {
       this._discard(record);
+      return { success: false, error: "cannot_undo" };
+    }
+    if (!record.droppedClips.every((row) => this.voiceClips.restoreClip(row))) {
+      this._discard(record);
+      this._touch();
       return { success: false, error: "cannot_undo" };
     }
     const restoring = record.previousSegment
@@ -665,7 +690,6 @@ class PeopleService {
       }
     }
     for (const clipId of record.clipIds) this.voiceClips.removeClip(clipId);
-    for (const row of record.droppedClips) this.voiceClips.restoreClip(row);
     if (record.reviewed) {
       this.voice.restoreReview(record.noteId, record.lineKey, record.previousReview);
     }

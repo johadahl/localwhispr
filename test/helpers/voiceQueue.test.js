@@ -96,6 +96,8 @@ test("fillers are not useful", () => {
 test("isFillerOnly strips punctuation, ignores case and covers other languages", () => {
   assert.equal(isFillerOnly("Okay, right. Sure!"), true);
   assert.equal(isFillerOnly("Äh, genau"), true);
+  assert.equal(isFillerOnly("A\u0308h, genau"), true);
+  assert.equal(isFillerOnly("Si\u0301, claro"), true);
   assert.equal(isFillerOnly("Ну так, ага"), true);
   assert.equal(isFillerOnly(""), true);
   assert.equal(isFillerOnly("   "), true);
@@ -537,9 +539,14 @@ test("fillers come after every useful card and at most 3 in a row", () => {
   ];
   const { person, ctx } = build(extra, { clips });
   const cards = queueFor(person, ctx);
+  const clipCards = cards.filter((card) => card.kind === "clip");
   assert.deepEqual(
-    cards.filter((card) => card.kind === "clip").map((card) => card.clipId),
-    [1, 2, 3, 5, 4]
+    clipCards.map((card) => card.clipId),
+    [1, 2, 3, 4, 5]
+  );
+  assert.ok(
+    clipCards.every((card) => card.useful),
+    "an unverified clip is always worth a check"
   );
   const lineCards = cards.filter((card) => card.kind === "line");
   assert.deepEqual(

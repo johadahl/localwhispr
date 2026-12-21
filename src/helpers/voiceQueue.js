@@ -92,6 +92,7 @@ const FILLER_WORDS = new Set([
 
 function isFillerOnly(text) {
   const tokens = String(text ?? "")
+    .normalize("NFC")
     .toLowerCase()
     .replace(/[\p{P}\p{S}]/gu, " ")
     .split(/\s+/)
@@ -554,7 +555,7 @@ function clipItems(env) {
         tier: "unverified",
         certainty: voiceprint ? ownScore(view, voiceprint, env) : null,
         alternative: view ? voiceAlternative(env.scores.get(view.id), env) : null,
-        useful: isUseful({ words: countWords(text), speechMs: durationMs, text }),
+        useful: true,
       },
       { ...fields, recordingId: clip.recording_id, durationMs }
     );
