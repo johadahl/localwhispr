@@ -58,30 +58,49 @@ test("diarization keeps a reviewed mark and adds the recording", async () => {
   assert.equal(merged.speakerName, "Tomas");
 });
 
-test("only a name the owner gave a line counts as the owner's label", async () => {
-  const { labelledByOwner } = await import("../../src/utils/voiceLines.ts");
-  const base = { id: "a", text: "Hello", source: "system", timestamp: 4, speaker: "speaker_0" };
+test("a line named through its group still sends its review", async () => {
+  const { voiceReviewRequest } = await import("../../src/utils/voiceLines.ts");
+  const segment = {
+    id: "a",
+    text: "Hello there everyone",
+    source: "system",
+    timestamp: 4,
+    endTimestamp: 7,
+    speaker: "speaker_0",
+    recordingId: "rec-1",
+    speakerName: "Charlotta",
+    speakerNameFromUser: true,
+    speakerLocked: true,
+    speakerLockSource: "user",
+  };
+  const answer = { name: "Ingvar", email: null, profileId: 3, isSelf: false };
+  assert.deepEqual(voiceReviewRequest(9, segment, { appLabel: "Charlotta", answer }), {
+    noteId: 9,
+    line: {
+      source: "system",
+      timestamp: 4,
+      end: 7,
+      text: "Hello there everyone",
+      speaker: "speaker_0",
+      recordingId: "rec-1",
+    },
+    appProfileId: null,
+    appLabel: "Charlotta",
+    answer,
+  });
   assert.equal(
-    labelledByOwner({
-      ...base,
-      speakerName: "Ada",
-      speakerLocked: true,
-      speakerLockSource: "user",
-    }),
-    true
+    voiceReviewRequest(9, { ...segment, timestamp: null }, { appLabel: null, answer }),
+    null
   );
-  assert.equal(labelledByOwner({ ...base, speakerName: "Ada", speakerLocked: true }), true);
-  assert.equal(
-    labelledByOwner({
-      ...base,
-      speakerName: "Ada",
-      speakerLocked: true,
-      speakerLockSource: "diarization",
-    }),
-    false
+});
+
+test("the transcript sends every single-line answer for review", () => {
+  const source = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../../src/components/notes/NoteEditor.tsx"),
+    "utf8"
   );
-  assert.equal(labelledByOwner({ ...base, speakerName: "Ada" }), false);
-  assert.equal(labelledByOwner({ ...base, suggestedName: "Ada", suggestedProfileId: 3 }), false);
+  assert.doesNotMatch(source, /labelledByOwner/);
+  assert.equal(source.match(/voiceReviewRequest\(/g)?.length, 2);
 });
 
 test("a line's key is the one main gives it", async () => {

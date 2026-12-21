@@ -82,7 +82,7 @@ import {
   resolveSegmentSpeakerName,
   serializeTranscriptSegments,
 } from "../../utils/transcriptSpeakerState";
-import { labelledByOwner, toVoiceLine, voiceLines } from "../../utils/voiceLines";
+import { toVoiceLine, voiceLines, voiceReviewRequest } from "../../utils/voiceLines";
 import {
   assignSegmentsToSpeakerTarget,
   getSpeakerNumber,
@@ -1115,21 +1115,16 @@ export default function NoteEditor({
             isYou,
           }
         );
-        const liveLine = toVoiceLine(targetSeg);
-        if (liveLine && !labelledByOwner(targetSeg)) {
-          void window.electronAPI?.voiceRecordReview?.({
-            noteId: note.id,
-            line: liveLine,
-            appProfileId: !targetSeg.speakerName ? (targetSeg.suggestedProfileId ?? null) : null,
-            appLabel: appLabelFor(targetSeg),
-            answer: {
-              name: rawDisplayName,
-              email: email ?? null,
-              profileId: profileId ?? null,
-              isSelf: isYou,
-            },
-          });
-        }
+        const liveReview = voiceReviewRequest(note.id, targetSeg, {
+          appLabel: appLabelFor(targetSeg),
+          answer: {
+            name: rawDisplayName,
+            email: email ?? null,
+            profileId: profileId ?? null,
+            isSelf: isYou,
+          },
+        });
+        if (liveReview) void window.electronAPI?.voiceRecordReview?.(liveReview);
         if (shouldRecordSummaryRename && soleTurnInCluster && previousSpeakerId) {
           recordSummarySpeakerRename(previousLabel, resolvedDisplayName, email, previousSpeakerId);
         }
@@ -1242,20 +1237,16 @@ export default function NoteEditor({
             otherLines: voiceLines(displaySegments.filter((segment) => segment.id !== target.id)),
           });
         }
-        if (target && line && !labelledByOwner(target)) {
-          void window.electronAPI?.voiceRecordReview?.({
-            noteId: note.id,
-            line,
-            appProfileId: !target.speakerName ? (target.suggestedProfileId ?? null) : null,
-            appLabel: appLabelFor(target),
-            answer: {
-              name: rawDisplayName,
-              email: email ?? null,
-              profileId: profileId ?? null,
-              isSelf: assigningSelf,
-            },
-          });
-        }
+        const review = voiceReviewRequest(note.id, target, {
+          appLabel: target ? appLabelFor(target) : null,
+          answer: {
+            name: rawDisplayName,
+            email: email ?? null,
+            profileId: profileId ?? null,
+            isSelf: assigningSelf,
+          },
+        });
+        if (review) void window.electronAPI?.voiceRecordReview?.(review);
       } else {
         const looseRows = displaySegments.filter(
           (segment) =>

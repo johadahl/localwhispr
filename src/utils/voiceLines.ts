@@ -1,6 +1,5 @@
 import type { TranscriptSegment } from "../stores/meetingRecordingStore";
-import type { VoiceLine } from "../types/people";
-import { isTranscriptSpeakerLocked } from "./transcriptSpeakerState";
+import type { VoiceLine, VoicePersonAnswer } from "../types/people";
 
 export function toVoiceLine(segment: TranscriptSegment | undefined | null): VoiceLine | null {
   if (!segment || !Number.isFinite(segment.timestamp)) return null;
@@ -41,7 +40,18 @@ export function voiceLineFromKey(key: string): VoiceLine | null {
 export const voiceLines = (rows: TranscriptSegment[]) =>
   rows.map(toVoiceLine).filter((line): line is VoiceLine => Boolean(line));
 
-export const labelledByOwner = (segment: TranscriptSegment) =>
-  isTranscriptSpeakerLocked(segment) &&
-  (segment.speakerLockSource ?? "user") === "user" &&
-  Boolean(segment.speakerName);
+export function voiceReviewRequest(
+  noteId: number,
+  segment: TranscriptSegment | undefined | null,
+  { appLabel, answer }: { appLabel: string | null; answer: VoicePersonAnswer }
+) {
+  const line = toVoiceLine(segment);
+  if (!segment || !line) return null;
+  return {
+    noteId,
+    line,
+    appProfileId: !segment.speakerName ? (segment.suggestedProfileId ?? null) : null,
+    appLabel,
+    answer,
+  };
+}
