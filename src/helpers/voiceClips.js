@@ -74,8 +74,55 @@ class VoiceClipService {
     this.recordings = recordings;
     this.embedder = embedder;
     this.clipsDir = clipsDir;
+    this.heldDir = clipsDir ? path.join(clipsDir, ".undo") : null;
     this.version = version;
     this._queues = new Map();
+    this.clearHeld();
+  }
+
+  clearHeld() {
+    if (!this.heldDir) return;
+    try {
+      fs.rmSync(this.heldDir, { recursive: true, force: true });
+    } catch (error) {
+      debugLogger.warn(
+        "Held voice clips could not be removed",
+        { error: error.message },
+        "speaker"
+      );
+    }
+  }
+
+  releaseHeld(rows) {
+    for (const row of rows || []) {
+      if (this._insideHeldDir(row?.heldPath)) fs.rmSync(row.heldPath, { force: true });
+    }
+  }
+
+  _insideHeldDir(filePath) {
+    if (!filePath || !this.heldDir) return false;
+    const relative = path.relative(this.heldDir, filePath);
+    return Boolean(relative) && !relative.startsWith("..") && !path.isAbsolute(relative);
+  }
+
+  _hold(filePath) {
+    if (!this.heldDir || !this._insideClipsDir(filePath) || !fs.existsSync(filePath)) {
+      return null;
+    }
+    const heldPath = path.join(this.heldDir, `${randomUUID()}.ogg`);
+    try {
+      fs.mkdirSync(this.heldDir, { recursive: true });
+      fs.renameSync(filePath, heldPath);
+      return heldPath;
+    } catch (error) {
+      debugLogger.warn(
+        "Voice clip could not be held for undo",
+        { error: error.message },
+        "speaker"
+      );
+      this.removeFiles([filePath]);
+      return null;
+    }
   }
 
   get voice() {
@@ -245,7 +292,7 @@ class VoiceClipService {
     if (!range || range.durationMs < MIN_CLIP_MS) return null;
     const existing = this._resolveProfile(person);
     const droppedClips = this._dropOtherPeoplesClips(noteId, [ranged], existing?.id ?? null, {
-      keepFiles: true,
+      holdFiles: true,
     });
     const own = existing
       ? this.voice.findClipFor(
@@ -319,7 +366,9 @@ class VoiceClipService {
     return Boolean(
       row &&
       this._insideClipsDir(row.file_path) &&
-      fs.existsSync(row.file_path) &&
+      this._insideHeldDir(row.heldPath) &&
+      fs.existsSync(row.heldPath) &&
+      !fs.existsSync(row.file_path) &&
       !this.voice.getClip(row.id) &&
       this.voice.profileExists(row.profile_id)
     );
@@ -327,12 +376,23 @@ class VoiceClipService {
 
   restoreClip(row) {
     if (!this.canRestoreClip(row)) return false;
+    try {
+      fs.mkdirSync(path.dirname(row.file_path), { recursive: true });
+      fs.renameSync(row.heldPath, row.file_path);
+    } catch (error) {
+      debugLogger.warn(
+        "Held voice clip could not be restored",
+        { error: error.message },
+        "speaker"
+      );
+      return false;
+    }
     this.voice.restoreClip(row);
     this.refreshProfileVoice(row.profile_id);
     return true;
   }
 
-  _dropOtherPeoplesClips(noteId, lines, profileId, { keepFiles = false } = {}) {
+  _dropOtherPeoplesClips(noteId, lines, profileId, { holdFiles = false } = {}) {
     const removed = [];
     for (const line of lines) {
       for (const clip of this.voice.clipsCovering(
@@ -343,7 +403,7 @@ class VoiceClipService {
         line.end
       )) {
         if (clip.profile_id === profileId || removed.some((row) => row.id === clip.id)) continue;
-        const row = this.removeClip(clip.id, { keepFile: keepFiles });
+        const row = this.removeClip(clip.id, { hold: holdFiles });
         if (row) removed.push(row);
       }
     }
@@ -427,13 +487,12 @@ class VoiceClipService {
     lines = [],
     otherLines = [],
     queueIfMissing = false,
-    keepDroppedFiles = false,
+    holdDroppedFiles = false,
   }) {
     const result = {
       profileId: person?.profileId ?? null,
       clipIds: [],
       removedClipIds: [],
-      removedClips: [],
       queued: false,
     };
     if (noteId == null || !person || (!person.displayName && !person.isSelf && !person.profileId)) {
@@ -462,13 +521,14 @@ class VoiceClipService {
     const others = all.slice(usable.length).filter(Boolean);
 
     let profile = this._resolveProfile(person);
-    result.removedClips = this._dropOtherPeoplesClips(
+    const removed = this._dropOtherPeoplesClips(
       noteId,
       scope === "speaker" ? ranged : ranged.slice(0, 1),
       profile?.id ?? null,
-      { keepFiles: keepDroppedFiles }
+      { holdFiles: holdDroppedFiles }
     );
-    result.removedClipIds = result.removedClips.map((row) => row.id);
+    result.removedClipIds = removed.map((row) => row.id);
+    if (holdDroppedFiles) result.heldClips = removed;
     const cuts =
       scope === "speaker"
         ? await this._speakerCuts(noteId, ranged, others, profile)
@@ -527,12 +587,13 @@ class VoiceClipService {
     return relative && !relative.startsWith("..") && !path.isAbsolute(relative);
   }
 
-  removeClip(clipId, { keepFile = false } = {}) {
+  removeClip(clipId, { hold = false } = {}) {
     const clip = this.voice.deleteClip(clipId);
     if (!clip) return null;
-    if (!keepFile) this.removeFiles([clip.file_path]);
+    const heldPath = hold ? this._hold(clip.file_path) : null;
+    if (!hold) this.removeFiles([clip.file_path]);
     this.refreshProfileVoice(clip.profile_id);
-    return clip;
+    return hold ? { ...clip, heldPath } : clip;
   }
 
   refreshProfileVoice(profileId) {

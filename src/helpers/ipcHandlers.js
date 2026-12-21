@@ -1421,10 +1421,11 @@ class IPCHandlers {
 
   async _recoverMeetingRecordings() {
     try {
+      const voiceClips = this.voiceClips;
       this._sweepMeetingRecordings();
       await this.meetingRecordings.recover();
       for (const manifest of this.meetingRecordings.listAll()) {
-        await this.voiceClips.processPending(manifest.noteId);
+        await voiceClips.processPending(manifest.noteId);
       }
       void this.lineVoiceprints.backfill();
     } catch (error) {

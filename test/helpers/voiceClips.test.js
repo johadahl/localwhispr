@@ -535,13 +535,44 @@ test(
       result.droppedClips.map((clip) => clip.id),
       [bobClip.id]
     );
+    const [held] = result.droppedClips;
     assert.equal(service.voice.getClip(bobClip.id), null);
-    assert.ok(fs.existsSync(bobClip.file_path));
-    assert.equal(service.restoreClip(result.droppedClips[0]), true);
+    assert.equal(fs.existsSync(bobClip.file_path), false);
+    assert.equal(path.dirname(held.heldPath), path.join(service.clipsDir, ".undo"));
+    assert.ok(fs.existsSync(held.heldPath));
+    assert.equal(service.restoreClip(held), true);
     assert.deepEqual(service.voice.getClip(bobClip.id), bobClip);
+    assert.ok(fs.existsSync(bobClip.file_path));
+    assert.equal(fs.existsSync(held.heldPath), false);
     await service.whenIdle();
   }
 );
+
+test("held clip files are gone once a new service starts", { skip }, async (t) => {
+  const { recordingId, service } = await setup(t);
+  await service.confirm({
+    noteId: 1,
+    person: { displayName: "Bob" },
+    lines: [line(recordingId, 0.2, 3.8)],
+  });
+  const result = service.confirmWithEmbedding({
+    noteId: 1,
+    person: { displayName: "Alice" },
+    line: line(recordingId, 0.2, 3.8),
+    embedding: unitVector(5),
+  });
+  const [held] = result.droppedClips;
+  await service.whenIdle();
+  assert.ok(fs.existsSync(held.heldPath));
+  const next = new VoiceClipService({
+    database: service.database,
+    recordings: service.recordings,
+    embedder: service.embedder,
+    clipsDir: service.clipsDir,
+  });
+  assert.equal(fs.existsSync(held.heldPath), false);
+  assert.equal(next.restoreClip(held), false);
+});
 
 test("a failed write removes the row", { skip }, async (t) => {
   const { raw, recordings, recordingId, service } = await setup(t);

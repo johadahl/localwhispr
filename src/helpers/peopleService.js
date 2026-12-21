@@ -271,9 +271,7 @@ class PeopleService {
   }
 
   _discard(record) {
-    this.voiceClips.removeFiles(
-      record.droppedClips.filter((row) => !this.voice.getClip(row.id)).map((row) => row.file_path)
-    );
+    this.voiceClips.releaseHeld(record.droppedClips);
   }
 
   _reject(person, noteId, scope) {
@@ -379,12 +377,12 @@ class PeopleService {
         scope: "line",
         lines: [asLine(segment)],
         otherLines: segments.filter((_, position) => position !== index).map(asLine),
-        keepDroppedFiles: true,
+        holdDroppedFiles: true,
       }));
     const profileId = result?.profileId ?? existingProfileId;
     const clipIds = result?.clipIds ?? [];
     record.clipIds = result?.createdClipIds ?? clipIds;
-    record.droppedClips = result?.droppedClips ?? result?.removedClips ?? [];
+    record.droppedClips = result?.droppedClips ?? result?.heldClips ?? [];
     if (!isSamePerson(person, target, profileId, answer)) {
       record.rejectionIds = this._reject(person, noteId, { lineKey: key });
     }

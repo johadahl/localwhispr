@@ -734,6 +734,9 @@ test("two yes answers on the same card make one clip", { skip }, async (t) => {
   await voiceClips.whenIdle();
 });
 
+const heldFiles = (voiceClips) =>
+  fs.existsSync(voiceClips.heldDir) ? fs.readdirSync(voiceClips.heldDir) : [];
+
 async function answerOverTomasClip(t, { withoutVoiceprint = false } = {}) {
   const fixture = await setupVoices(t);
   const { service, ingvarId, tomasId, voiceClips, transcriptOf } = fixture;
@@ -770,18 +773,38 @@ test(
 
 test("a yes cut from the recording over someone else's clip undoes too", { skip }, async (t) => {
   const fixture = await answerOverTomasClip(t, { withoutVoiceprint: true });
-  const { service, database, tomasClip, before, result } = fixture;
+  const { service, database, tomasClip, before, result, voiceClips } = fixture;
   assert.equal(database.voice.getClip(tomasClip.id), null);
-  assert.ok(fs.existsSync(tomasClip.file_path));
+  assert.equal(fs.existsSync(tomasClip.file_path), false);
+  assert.equal(heldFiles(voiceClips).length, 1);
   assert.deepEqual(service.undoAnswer(result.undoId), { success: true });
   assert.deepEqual(database.voice.getClip(tomasClip.id), tomasClip);
+  assert.ok(fs.existsSync(tomasClip.file_path));
+  assert.deepEqual(heldFiles(voiceClips), []);
   assert.deepEqual(snapshot(fixture), before);
+});
+
+test("a held clip file goes when its undo record leaves the log", { skip }, async (t) => {
+  const fixture = await answerOverTomasClip(t);
+  const { service, tomasId, result, voiceClips } = fixture;
+  await voiceClips.whenIdle();
+  assert.equal(heldFiles(voiceClips).length, 1);
+  const card = cardAt(service.get(`p:${tomasId}`), 10.2);
+  for (let count = 0; count < 20; count += 1) {
+    await service.answer({ key: `p:${tomasId}`, suggestion: card, answer: "not" });
+  }
+  assert.deepEqual(heldFiles(voiceClips), []);
+  assert.deepEqual(service.undoAnswer(result.undoId), {
+    success: false,
+    error: "undo_not_found",
+  });
 });
 
 test("undo can't bring back a dropped clip whose file is gone", { skip }, async (t) => {
   const fixture = await answerOverTomasClip(t);
-  const { service, database, tomasClip, result } = fixture;
-  fs.rmSync(tomasClip.file_path);
+  const { service, database, tomasClip, result, voiceClips } = fixture;
+  await voiceClips.whenIdle();
+  for (const name of heldFiles(voiceClips)) fs.rmSync(path.join(voiceClips.heldDir, name));
   const after = snapshot(fixture);
   assert.deepEqual(service.undoAnswer(result.undoId), { success: false, error: "cannot_undo" });
   assert.deepEqual(snapshot(fixture), after);
