@@ -351,3 +351,202 @@ test("lines can't be reviewed while the meeting is still recording", async () =>
   const html = await renderChat({ noteId: 1, onConfirmLine: () => {}, isRecording: true });
   assert.ok(!html.includes("Play this line and check who said it"));
 });
+
+const DOM_GLOBALS = [
+  "document",
+  "navigator",
+  "localStorage",
+  "Node",
+  "NodeFilter",
+  "Element",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLTextAreaElement",
+  "MutationObserver",
+  "getComputedStyle",
+  "KeyboardEvent",
+  "MouseEvent",
+  "PointerEvent",
+  "FocusEvent",
+  "Event",
+  "CustomEvent",
+  "ResizeObserver",
+  "DOMRect",
+];
+
+let dom = null;
+
+async function withDom() {
+  if (dom) return dom;
+  const { Window } = await import("happy-dom");
+  const win = new Window({ url: "http://localhost/" });
+  const define = (name, value) =>
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  define("window", win);
+  for (const name of DOM_GLOBALS) define(name, win[name]);
+  for (const name of ["requestAnimationFrame", "cancelAnimationFrame"]) {
+    define(name, win[name].bind(win));
+  }
+  define("IS_REACT_ACT_ENVIRONMENT", true);
+  for (const [name, value] of [
+    ["offsetWidth", 400],
+    ["offsetHeight", 600],
+  ]) {
+    Object.defineProperty(win.HTMLElement.prototype, name, {
+      configurable: true,
+      get: () => value,
+    });
+  }
+  const { createRoot } = require("react-dom/client");
+  dom = { win, createRoot };
+  return dom;
+}
+
+test.after(async () => {
+  if (dom) await dom.win.happyDOM.close();
+});
+
+const { React } = require("../helpers/harness/reactSsr");
+const act = (fn) => React.act(async () => fn());
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await act(() => {});
+  await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+};
+const click = (element) => {
+  assert.ok(Boolean(element), "the control exists");
+  return act(() => element.dispatchEvent(new dom.win.MouseEvent("click", { bubbles: true })));
+};
+const bodyText = () => dom.win.document.body.textContent;
+const buttonNamed = (label) =>
+  [...dom.win.document.querySelectorAll("button")].find((el) => el.textContent.trim() === label);
+
+async function loadChat(t) {
+  const { createRendererServer } = require("../lib/rendererTestHarness");
+  const vite = await createRendererServer(t, { cachePrefix: "openwhispr-transcript-hints-" });
+  const [{ default: viteI18next }, { initReactI18next: viteInit }] = await Promise.all([
+    vite.ssrLoadModule("i18next"),
+    vite.ssrLoadModule("react-i18next"),
+  ]);
+  if (!viteI18next.isInitialized) {
+    const en = JSON.parse(
+      fs.readFileSync(path.join(__dirname, "../../src/locales/en/translation.json"), "utf8")
+    );
+    await viteI18next.use(viteInit).init({
+      lng: "en",
+      resources: { en: { translation: en } },
+      interpolation: { escapeValue: false },
+    });
+  }
+  return vite.ssrLoadModule("/components/notes/MeetingTranscriptChat.tsx");
+}
+
+async function mountChat(t, props, { hints = [] } = {}) {
+  const { win, createRoot } = await withDom();
+  const calls = { hints: [], group: [], assigned: [] };
+  win.electronAPI = {
+    getMeetingRecordingInfo: async () => ({ success: true, retentionDays: 30, recordings: [] }),
+    peopleLineHints: async (noteId) => {
+      calls.hints.push(noteId);
+      return { success: true, hints };
+    },
+    peopleGroupVoices: async (noteId, namedName) => {
+      calls.group.push({ noteId, namedName });
+      return {
+        success: true,
+        group: {
+          noteId,
+          named: { name: namedName, profileId: 2 },
+          total: 0,
+          heard: 0,
+          buckets: [],
+        },
+      };
+    },
+    onPeopleChanged: () => () => {},
+    onMeetingRecordingReady: () => () => {},
+  };
+  const { MeetingTranscriptChat } = await loadChat(t);
+  const container = win.document.createElement("div");
+  win.document.body.appendChild(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  const element = (extra = {}) =>
+    React.createElement(MeetingTranscriptChat, {
+      segments: SEGMENTS,
+      speakerMappings: { speaker_0: "Charlotta" },
+      noteId: 1,
+      onConfirmLine: () => {},
+      onAssignSegment: (...args) => calls.assigned.push(args),
+      ...props,
+      ...extra,
+    });
+  await act(() => root.render(element()));
+  await settle();
+  calls.rerender = async (extra) => {
+    await act(() => root.render(element(extra)));
+    await settle();
+  };
+  return calls;
+}
+
+test("hinted lines show the sounds-like mark and the bar offers that name first", async (t) => {
+  const { lineKey } = await import("../../src/utils/voiceLines.ts");
+  const calls = await mountChat(
+    t,
+    {},
+    { hints: [{ lineKey: lineKey(SEGMENTS[2]), name: "Ingvar", profileId: 1 }] }
+  );
+  assert.deepEqual(calls.hints, [1]);
+  assert.equal(bodyText().split("sounds like Ingvar?").length - 1, 1);
+
+  const lines = dom.win.document.querySelectorAll(
+    '[aria-label="Play this line and check who said it"]'
+  );
+  await click(lines[2]);
+  await settle();
+  const bar = dom.win.document.querySelector(
+    '[role="group"][aria-label="Check who said this line"]'
+  );
+  assert.ok(Boolean(bar), "the review bar opens");
+  const answers = [...bar.querySelectorAll("button")].filter(
+    (el) => el.getAttribute("aria-label") !== "Close"
+  );
+  assert.equal(answers[0].textContent.trim(), "Ingvar");
+  assert.ok(answers[1].textContent.includes("Charlotta"));
+  await click(answers[0]);
+  assert.deepEqual(calls.assigned, [["s3", "Ingvar", null, 1]]);
+});
+
+test("a recording note asks for no hints", async (t) => {
+  const { lineKey } = await import("../../src/utils/voiceLines.ts");
+  const calls = await mountChat(
+    t,
+    { isRecording: true },
+    { hints: [{ lineKey: lineKey(SEGMENTS[2]), name: "Ingvar", profileId: 1 }] }
+  );
+  assert.deepEqual(calls.hints, []);
+  assert.ok(!bodyText().includes("sounds like Ingvar?"));
+});
+
+test("the speaker menu offers Find other voices only after the call", async (t) => {
+  const calls = await mountChat(t, { isRecording: true });
+  await click(buttonNamed("Charlotta"));
+  await settle();
+  assert.ok(
+    Boolean(dom.win.document.querySelector('input[placeholder="Type a name or email"]')),
+    "the menu is open"
+  );
+  assert.ok(!buttonNamed("Find other voices in this group"));
+  await calls.rerender({ isRecording: false });
+  await click(buttonNamed("Find other voices in this group"));
+  await settle();
+  assert.deepEqual(calls.group, [{ noteId: 1, namedName: "Charlotta" }]);
+  assert.ok(
+    dom.win.document
+      .querySelector('[role="dialog"]')
+      ?.textContent.includes("Break up a voice group")
+  );
+});

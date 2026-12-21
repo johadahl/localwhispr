@@ -9,7 +9,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import PersonAvatar from "../ui/PersonAvatar";
 import { SpeakerPicker } from "../notes/MeetingSpeakerControls";
 import { VoicePlayer } from "./VoicePlayer";
-import { formatDay, pickedPerson, speakerPickerChoices, voiceStateLabel } from "./peopleFormat";
+import {
+  alternativeAnswer,
+  cardReason,
+  formatDay,
+  pickedPerson,
+  speakerPickerChoices,
+  voiceStateLabel,
+} from "./peopleFormat";
 import { CONFIDENT_MIN_LINES, CONFIDENT_MIN_MEETINGS, progressPart } from "./voiceProgress";
 import { clipAudioSource, formatClock, lineAudioSource } from "../../hooks/useLineAudio";
 import type {
@@ -28,7 +35,8 @@ export interface TrainingSessionProps {
   people: PersonSummary[];
   open: boolean;
   onClose: () => void;
-  onOpenGroup: (noteId: number, speakerId: string) => void;
+  onOpenGroup: (noteId: number, namedName: string) => void;
+  lineKeys?: string[];
 }
 
 interface SessionDelta {
@@ -90,6 +98,17 @@ function usefulCards(person: PersonDetail, answered: ReadonlySet<string> = NO_ID
   return person.suggestions.filter((card) => card.useful && !answered.has(card.id));
 }
 
+function sessionCards(
+  person: PersonDetail,
+  answered: ReadonlySet<string>,
+  only: ReadonlySet<string> | null
+) {
+  if (!only) return usefulCards(person, answered);
+  return person.suggestions.filter(
+    (card) => card.lineKey != null && only.has(card.lineKey) && !answered.has(card.id)
+  );
+}
+
 function isTyping(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   return (
@@ -101,12 +120,7 @@ function isTyping(target: EventTarget | null) {
 }
 
 function answerFor(card: QueueCard, choice: SessionAnswer): VoiceSuggestionAnswer | null {
-  if (choice !== "alternative") return choice;
-  const alternative = card.alternative;
-  if (!alternative) return null;
-  return alternative.isSelf
-    ? { isSelf: true }
-    : { name: alternative.name, email: alternative.email, profileId: alternative.profileId };
+  return choice === "alternative" ? alternativeAnswer(card) : choice;
 }
 
 function SessionBody({
@@ -114,13 +128,16 @@ function SessionBody({
   people,
   onClose,
   onOpenGroup,
+  lineKeys,
 }: Omit<TrainingSessionProps, "open">) {
   const { t, i18n } = useTranslation();
   const youLabel = t("notes.speaker.you");
+  const onlyRef = useRef<ReadonlySet<string> | null>(lineKeys ? new Set(lineKeys) : null);
+  const only = onlyRef.current;
   const [current, setCurrent] = useState(initial);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [pinned, setPinned] = useState<string | null>(
-    () => pickSessionCard(usefulCards(initial), [], null)?.id ?? null
+    () => pickSessionCard(sessionCards(initial, NO_IDS, only), [], null)?.id ?? null
   );
   const [answered, setAnswered] = useState(0);
   const [canUndo, setCanUndo] = useState(false);
@@ -135,7 +152,9 @@ function SessionBody({
   const keyRef = useRef(initial.key);
   const currentRef = useRef(initial);
   const skippedRef = useRef<string[]>([]);
-  const shownRef = useRef<QueueCard | null>(pickSessionCard(usefulCards(initial), [], null));
+  const shownRef = useRef<QueueCard | null>(
+    pickSessionCard(sessionCards(initial, NO_IDS, only), [], null)
+  );
   const historyRef = useRef<AnsweredEntry[]>([]);
   const answeredIdsRef = useRef<ReadonlySet<string>>(NO_IDS);
   const busyRef = useRef(false);
@@ -146,13 +165,16 @@ function SessionBody({
   const onOpenGroupRef = useRef(onOpenGroup);
   onOpenGroupRef.current = onOpenGroup;
 
-  const cards = useMemo(() => usefulCards(current, answeredIds), [current, answeredIds]);
+  const cards = useMemo(
+    () => sessionCards(current, answeredIds, only),
+    [current, answeredIds, only]
+  );
   const card = pickSessionCard(cards, skipped, pinned);
   const name = current.isSelf ? youLabel : current.name;
 
   const show = useCallback((person: PersonDetail, pin: string | null) => {
     shownRef.current = pickSessionCard(
-      usefulCards(person, answeredIdsRef.current),
+      sessionCards(person, answeredIdsRef.current, onlyRef.current),
       skippedRef.current,
       pin
     );
@@ -271,9 +293,10 @@ function SessionBody({
         setError(result.error === "recording" ? "recording" : "generic");
       }
       const after = await load(null);
+      if (!mountedRef.current) return;
       if (after && result.success) setDelta(sessionDelta(before, after));
       if (result.success && result.openGroup) {
-        onOpenGroupRef.current(result.openGroup.noteId, result.openGroup.speakerId);
+        onOpenGroupRef.current(result.openGroup.noteId, result.openGroup.namedName);
       }
     });
   };
@@ -312,7 +335,7 @@ function SessionBody({
     setSkipped(skippedRef.current);
     setDelta(null);
     shownRef.current = pickSessionCard(
-      usefulCards(currentRef.current, answeredIdsRef.current),
+      sessionCards(currentRef.current, answeredIdsRef.current, onlyRef.current),
       skippedRef.current,
       null
     );
@@ -544,30 +567,7 @@ export function ProgressBar({
 
 function WhyChip({ card, name, youLabel }: { card: QueueCard; name: string; youLabel: string }) {
   const { t } = useTranslation();
-  const alternative = card.alternative
-    ? card.alternative.isSelf
-      ? youLabel
-      : card.alternative.name
-    : null;
-  let tone: "mismatch" | "close" | "plain" = "plain";
-  let text: string;
-  if (card.kind === "clip") {
-    text = t("people.training.why.unverified", { name });
-  } else if (card.kind === "sample") {
-    text = t("people.training.why.sample", { name });
-  } else if (card.tier === 1 && card.named) {
-    tone = "mismatch";
-    text = t("people.training.why.mismatch", { name, other: card.named.name });
-  } else if (card.tier === 2) {
-    tone = "close";
-    text = alternative
-      ? t("people.training.why.close", { name, other: alternative })
-      : t("people.training.why.maybe", { name });
-  } else if (card.tier === 3) {
-    text = t("people.training.why.check", { name });
-  } else {
-    text = t("people.training.why.maybe", { name });
-  }
+  const { reason, other, tone } = cardReason(card, youLabel);
   return (
     <span
       dir="auto"
@@ -578,7 +578,7 @@ function WhyChip({ card, name, youLabel }: { card: QueueCard; name: string; youL
         tone === "plain" && "border-default bg-surface-secondary text-secondary"
       )}
     >
-      {text}
+      {t(`people.training.why.${reason}`, { name, other })}
     </span>
   );
 }
@@ -657,7 +657,6 @@ function SomeoneElse({
         onClick={() => onAnswer("not")}
         className="flex w-full items-center gap-2 border-b border-default px-3 py-2 text-start text-xs text-primary hover:bg-text-primary/5 focus-visible:outline-none focus-visible:bg-text-primary/5"
       >
-        <Kbd>N</Kbd>
         <UserXmark size={13} className="shrink-0 text-secondary" />
         <span dir="auto">
           {person.isSelf

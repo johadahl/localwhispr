@@ -388,7 +388,7 @@ test("a tier-0 yes on someone else's group returns openGroup", { skip }, async (
   const named = cards.find((entry) => entry.speakerId === "speaker_0");
   const unnamed = cards.find((entry) => entry.speakerId === "speaker_1");
   const first = await service.answer({ key: kim.key, suggestion: named, answer: "yes" });
-  assert.deepEqual(first.openGroup, { noteId: 1, speakerId: "speaker_0" });
+  assert.deepEqual(first.openGroup, { noteId: 1, speakerId: "speaker_0", namedName: "Tomas" });
   const kimKey = `p:${first.profileId}`;
   const second = await service.answer({ key: kimKey, suggestion: unnamed, answer: "yes" });
   assert.equal(second.openGroup, undefined);

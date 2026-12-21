@@ -4857,7 +4857,29 @@
     "meetingCount_other": "{{count}} 件の会議",
     "groups": {
       "known": "声を把握済み",
-      "noVoice": "声はまだ未登録"
+      "noVoice": "声はまだ未登録",
+      "banner_one": "{{noteTitle}} で {{namedName}} と表示された {{count}} 行が {{name}} の声に聞こえます",
+      "banner_other": "{{noteTitle}} で {{namedName}} と表示された {{count}} 行が {{name}} の声に聞こえます",
+      "bannerHint": "その会議では、1 つの名前に複数の声が含まれている可能性があります。",
+      "reviewThem": "確認する",
+      "title": "声のグループを分ける",
+      "heading": "{{name}} と表示された行",
+      "headingIn": "{{noteTitle}} で {{name}} と表示された行",
+      "summary_one": "{{count}} 行、うち比較できる声があるのは {{heard}} 行",
+      "summary_other": "{{count}} 行、うち比較できる声があるのは {{heard}} 行",
+      "soundsLike": "{{name}} の声に聞こえる",
+      "notSure": "判断できない",
+      "lines_one": "確認する行: {{count}}",
+      "lines_other": "確認する行: {{count}}",
+      "answers": "これまでに {{total}} 件中 {{yes}} 件で「はい」と回答",
+      "notSureHint": "判別が難しい、または短すぎる",
+      "matchesName": "名前と一致",
+      "review": "確認",
+      "move_one": "{{count}} 行を {{name}} に移動",
+      "move_other": "{{count}} 行を {{name}} に移動",
+      "moveLocked": "先にいくつかの行を確認してください",
+      "empty": "{{name}} と表示された行に、ほかの声は見つかりませんでした。",
+      "findOtherVoices": "このグループのほかの声を探す"
     },
     "row": {
       "yourVoice": "あなたの声",
@@ -4895,7 +4917,6 @@
       "start": "下の候補を確認するか、文字起こしで {{name}} と名前を付けると、声の学習が始まります。",
       "startSelf": "下のあなたの発言を確認するか、文字起こしで自分の発言として指定すると、あなたの声の学習が始まります。",
       "clipsLabel": "確認済みクリップ",
-      "clipMeetingsLabel": "クリップのある会議",
       "reviewValue": "{{total}} 件中 {{right}} 件",
       "reviewLabel_one": "直近 {{count}} 回の確認で正しかった発言",
       "reviewLabel_other": "直近 {{count}} 回の確認で正しかった発言",
@@ -4932,13 +4953,18 @@
       "leastCertainFirst": "自信の低いものから表示（アプリが最も学べるため）",
       "speakerLines_one": "この話者の発言 {{count}} 件",
       "speakerLines_other": "この話者の発言 {{count}} 件",
-      "strongMatch": "一致度が高い",
-      "unsureMatch": "一致度が不確か",
       "itsPerson": "{{name}} です",
       "itsMe": "自分です",
       "someoneElse": "別の人",
-      "notPerson": "{{name}} ではない",
-      "notMe": "自分ではない"
+      "why": {
+        "unverified": "未確認のクリップ",
+        "mismatch": "{{other}} と表示、{{name}} の声に聞こえる",
+        "close": "{{name}} か {{other}} かもしれない",
+        "maybe": "{{name}} かもしれない",
+        "check": "{{name}} と表示、確信なし"
+      },
+      "soundsLike": "{{name}} の声？",
+      "soundsCloser": "{{other}} より {{name}} に近い声"
     },
     "training": {
       "train": "{{name}} の声を学習",
@@ -4989,7 +5015,8 @@
         "hint": "短い行やフィラーは除外されます。{{name}} との新しい会議でさらに増えます。",
         "hintSelf": "短い行やフィラーは除外されます。新しい会議でさらに増えます。",
         "close": "完了"
-      }
+      },
+      "unverified": "未確認"
     }
   }
 }

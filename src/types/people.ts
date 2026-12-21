@@ -200,7 +200,7 @@ export interface AnswerResult {
   profileId?: number | null;
   clipIds?: number[];
   undoId?: string;
-  openGroup?: { noteId: number; speakerId: string };
+  openGroup?: { noteId: number; speakerId: string; namedName: string };
 }
 
 export interface MoveLinesRequest {

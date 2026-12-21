@@ -38,6 +38,9 @@ import {
 } from "./MeetingSpeakerControls";
 import { LineReviewBar } from "./LineReviewBar";
 import { useMeetingRecordingInfo } from "../../hooks/useMeetingRecordingInfo";
+import { useLineHints } from "../../hooks/useLineHints";
+import { GroupVoicesFlow, type GroupTarget } from "../people/GroupVoicesDialog";
+import { lineKey } from "../../utils/voiceLines";
 
 const BUBBLE_STYLES = {
   mic: {
@@ -246,6 +249,7 @@ function SpeakerLabel({
   onMergeRosterEntry,
   onConfirm,
   onDismiss,
+  onFindOtherVoices,
   openSignal = 0,
   t,
 }: {
@@ -290,6 +294,7 @@ function SpeakerLabel({
   onMergeRosterEntry?: (entry: MeetingSpeakerRosterEntry, target: SpeakerMergeTarget) => void;
   onConfirm?: (speakerId: string, name: string, profileId: number, recorderName?: string) => void;
   onDismiss?: (speakerId: string) => void;
+  onFindOtherVoices?: (namedName: string) => void;
   openSignal?: number;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }) {
@@ -507,6 +512,7 @@ function SpeakerLabel({
       ? recorderLabel
       : t("notes.speaker.label", { n: getSpeakerNumber(speakerId) }));
   const isUnmapped = !resolvedName && !segment.speakerName;
+  const groupName = !isRecording ? resolvedName || segment.speakerName : undefined;
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -542,6 +548,14 @@ function SpeakerLabel({
                   closingForSplitRef.current = true;
                   handleOpenChange(false);
                   onOpenSplit();
+                }
+              : undefined
+          }
+          onFindOtherVoices={
+            onFindOtherVoices && groupName
+              ? () => {
+                  handleOpenChange(false);
+                  onFindOtherVoices(groupName);
                 }
               : undefined
           }
@@ -742,6 +756,8 @@ interface SegmentRowProps {
   nextSegment?: TranscriptSegment;
   onToggleReview?: (segmentId: string | null) => void;
   onConfirmLine?: (segmentId: string) => void;
+  soundsLike?: { name: string; profileId: number | null };
+  onFindOtherVoices?: (namedName: string) => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
 
@@ -785,6 +801,8 @@ const SegmentRow = memo(function SegmentRow({
   nextSegment,
   onToggleReview,
   onConfirmLine,
+  soundsLike,
+  onFindOtherVoices,
   t,
 }: SegmentRowProps) {
   const [splitOpen, setSplitOpen] = useState(false);
@@ -842,9 +860,12 @@ const SegmentRow = memo(function SegmentRow({
     });
   };
   const isContactOpen = canAddContact && contactOpen;
-  const keepLabelVisible = isSplitOpen || speakerMenuOpen || isContactOpen || isReviewing;
   const canReview = Boolean(onToggleReview) && !isRecording;
   const youLabel = t("notes.speaker.you");
+  const hint = !isRecording ? soundsLike : undefined;
+  const hintName = hint && isYouSpeakerName(hint.name, youLabel) ? youLabel : hint?.name;
+  const keepLabelVisible =
+    isSplitOpen || speakerMenuOpen || isContactOpen || isReviewing || Boolean(hint);
   const reviewGuess = !activeName && segment.suggestedName ? segment.suggestedName : undefined;
   const reviewName =
     activeName ||
@@ -893,6 +914,15 @@ const SegmentRow = memo(function SegmentRow({
     </button>
   );
 
+  const hintMark = hint && hintName && (
+    <span
+      dir="auto"
+      className="mb-0.5 rounded-full border border-dashed border-amber-solid/60 px-1.5 text-[10px] text-amber"
+    >
+      {t("people.suggestions.soundsLike", { name: hintName })}
+    </span>
+  );
+
   const effectiveClusterTurnCount =
     onRenameRosterEntry && rosterEntry && rosterEntry.speakerIds.length > 1
       ? rosterEntry.turnCount
@@ -930,9 +960,11 @@ const SegmentRow = memo(function SegmentRow({
           onMergeRosterEntry={hasSpeaker ? onMergeRosterEntry : undefined}
           onConfirm={onConfirmSuggestion}
           onDismiss={onDismissSuggestion}
+          onFindOtherVoices={hasSpeaker ? onFindOtherVoices : undefined}
           openSignal={pickerSignal}
           t={t}
         />
+        {hintMark}
         {canAddContact && matchedProfile && matchedProfile.id != null && (
           <AddContactButton
             profile={{ id: matchedProfile.id, display_name: matchedProfile.display_name }}
@@ -950,10 +982,14 @@ const SegmentRow = memo(function SegmentRow({
             ? activeName
             : segment.recorderName || recorderLabel}
         </span>
+        {hintMark}
         {splitTrigger}
       </div>
-    ) : splitTrigger ? (
-      <div className="flex items-center gap-1">{splitTrigger}</div>
+    ) : splitTrigger || hintMark ? (
+      <div className="flex items-center gap-1">
+        {hintMark}
+        {splitTrigger}
+      </div>
     ) : null;
 
   return (
@@ -1070,6 +1106,14 @@ const SegmentRow = memo(function SegmentRow({
             name={reviewShownName}
             isGuess={Boolean(reviewGuess)}
             selfSide={selfSide}
+            soundsLike={
+              hint && hintName ? { name: hintName, profileId: hint.profileId } : undefined
+            }
+            onSoundsLike={
+              hint && hintName && onAssignSegment
+                ? () => onAssignSegment(segment.id, hintName, null, hint.profileId ?? undefined)
+                : undefined
+            }
             onConfirm={onConfirmLine && reviewName ? () => onConfirmLine(segment.id) : undefined}
             onSomeoneElse={
               hasSpeaker || canLabelUnassignedSystem
@@ -1198,7 +1242,17 @@ export function MeetingTranscriptChat({
   const { t } = useTranslation();
   const canReviewLines = Boolean(onConfirmLine) && !isRecording && !isDiarizing;
   const recording = useMeetingRecordingInfo(noteId, canReviewLines);
+  const afterCall = noteId != null && !isRecording && !isDiarizing;
+  const lineHints = useLineHints(noteId, afterCall, segments);
   const [reviewSegmentId, setReviewSegmentId] = useState<string | null>(null);
+  const [groupTarget, setGroupTarget] = useState<GroupTarget | null>(null);
+  const findOtherVoices = useMemo(
+    () =>
+      afterCall && noteId != null
+        ? (namedName: string) => setGroupTarget({ noteId, namedName })
+        : undefined,
+    [afterCall, noteId]
+  );
   const recordingDaysLeft =
     recording.hasRecording && recording.expiresAt != null
       ? Math.max(0, Math.ceil((recording.expiresAt - Date.now()) / 86400000))
@@ -1260,6 +1314,20 @@ export function MeetingTranscriptChat({
       })),
     [segments, speakerMappings, youLabel]
   );
+
+  const hintsBySegment = useMemo(() => {
+    const map = new Map<string, { name: string; profileId: number | null }>();
+    if (lineHints.length === 0) return map;
+    const byKey = new Map(lineHints.map((hint) => [hint.lineKey, hint]));
+    segments.forEach((segment, i) => {
+      const hint = byKey.get(lineKey(segment));
+      if (!hint || segment.speakerReviewed) return;
+      const shown = rowMeta[i].activeName || segment.speakerName;
+      if (shown && shown.trim().toLowerCase() === hint.name.trim().toLowerCase()) return;
+      map.set(segment.id, { name: hint.name, profileId: hint.profileId });
+    });
+    return map;
+  }, [lineHints, segments, rowMeta]);
 
   const colorByKey = useMemo(() => {
     const map = new Map<string, number>();
@@ -1456,6 +1524,7 @@ export function MeetingTranscriptChat({
           onDismissSuggestion={onDismissSuggestion}
           onMergeSpeakers={onMergeSpeakers}
           onMergeRosterEntry={onMergeRosterEntry}
+          onFindOtherVoices={findOtherVoices}
           contentClassName={contentClassName}
           t={t}
         />
@@ -1534,6 +1603,8 @@ export function MeetingTranscriptChat({
                     nextSegment={reviewSegmentId === segment.id ? segments[i + 1] : undefined}
                     onToggleReview={canReviewLines ? setReviewSegmentId : undefined}
                     onConfirmLine={canReviewLines ? onConfirmLine : undefined}
+                    soundsLike={hintsBySegment.get(segment.id)}
+                    onFindOtherVoices={findOtherVoices}
                     t={t}
                   />
                 </div>
@@ -1565,6 +1636,11 @@ export function MeetingTranscriptChat({
           </div>
         </div>
       </div>
+      <GroupVoicesFlow
+        target={afterCall ? groupTarget : null}
+        onClose={() => setGroupTarget(null)}
+        onOpenGroup={setGroupTarget}
+      />
     </div>
   );
 }

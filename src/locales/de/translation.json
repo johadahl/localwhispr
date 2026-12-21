@@ -4857,7 +4857,29 @@
     "meetingCount_other": "{{count}} Meetings",
     "groups": {
       "known": "Stimme bekannt",
-      "noVoice": "Noch keine Stimme"
+      "noVoice": "Noch keine Stimme",
+      "banner_one": "{{count}} Zeile mit dem Namen {{namedName}} in {{noteTitle}} klingt wie {{name}}",
+      "banner_other": "{{count}} Zeilen mit dem Namen {{namedName}} in {{noteTitle}} klingen wie {{name}}",
+      "bannerHint": "Ein Name kann in diesem Meeting mehr als eine Stimme umfassen.",
+      "reviewThem": "Prüfen",
+      "title": "Stimmengruppe aufteilen",
+      "heading": "Zeilen mit dem Namen {{name}}",
+      "headingIn": "Zeilen mit dem Namen {{name}} in {{noteTitle}}",
+      "summary_one": "{{count}} Zeile, {{heard}} mit Stimme zum Vergleich",
+      "summary_other": "{{count}} Zeilen, {{heard}} mit Stimme zum Vergleich",
+      "soundsLike": "Klingt wie {{name}}",
+      "notSure": "Unklar",
+      "lines_one": "{{count}} Zeile zu prüfen",
+      "lines_other": "{{count}} Zeilen zu prüfen",
+      "answers": "bisher hast du {{yes}} von {{total}} bestätigt",
+      "notSureHint": "zu ähnlich oder zu kurz",
+      "matchesName": "Passt zum Namen",
+      "review": "Prüfen",
+      "move_one": "{{count}} zu {{name}} verschieben",
+      "move_other": "{{count}} zu {{name}} verschieben",
+      "moveLocked": "Prüfe zuerst einige dieser Zeilen",
+      "empty": "Keine anderen Stimmen in den Zeilen mit dem Namen {{name}}.",
+      "findOtherVoices": "Andere Stimmen in dieser Gruppe finden"
     },
     "row": {
       "yourVoice": "Deine Stimme",
@@ -4895,7 +4917,6 @@
       "start": "Bestätige einen der Vorschläge unten oder benenne {{name}} in einem Transkript, damit die App die Stimme lernt.",
       "startSelf": "Bestätige unten deine Zeilen oder markiere sie in einem Transkript als deine, damit die App deine Stimme lernt.",
       "clipsLabel": "bestätigte Clips",
-      "clipMeetingsLabel": "Meetings mit Clips",
       "reviewValue": "{{right}} von {{total}}",
       "reviewLabel_one": "Zeilen richtig bei deiner letzten Prüfung",
       "reviewLabel_other": "Zeilen richtig bei deinen letzten {{count}} Prüfungen",
@@ -4932,13 +4953,18 @@
       "leastCertainFirst": "die unsichersten zuerst, weil sie der App am meisten beibringen",
       "speakerLines_one": "{{count}} Zeile von diesem Sprecher",
       "speakerLines_other": "{{count}} Zeilen von diesem Sprecher",
-      "strongMatch": "starke Übereinstimmung",
-      "unsureMatch": "unsichere Übereinstimmung",
       "itsPerson": "Das ist {{name}}",
       "itsMe": "Das bin ich",
       "someoneElse": "Jemand anderes",
-      "notPerson": "Nicht {{name}}",
-      "notMe": "Nicht ich"
+      "why": {
+        "unverified": "nicht bestätigter Ausschnitt",
+        "mismatch": "als {{other}} benannt, klingt wie {{name}}",
+        "close": "könnte {{name}} oder {{other}} sein",
+        "maybe": "vielleicht {{name}}",
+        "check": "als {{name}} benannt, unsicher"
+      },
+      "soundsLike": "klingt wie {{name}}?",
+      "soundsCloser": "klingt eher nach {{name}} als nach {{other}}"
     },
     "training": {
       "train": "Stimme von {{name}} trainieren",
@@ -4989,7 +5015,8 @@
         "hint": "Kurze Zeilen und Füllwörter werden ausgelassen. Neue Meetings mit {{name}} bringen mehr.",
         "hintSelf": "Kurze Zeilen und Füllwörter werden ausgelassen. Neue Meetings bringen mehr.",
         "close": "Fertig"
-      }
+      },
+      "unverified": "Nicht bestätigt"
     }
   }
 }

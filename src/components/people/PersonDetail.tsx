@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MoreHorizontal, Play, Trash2, Users } from "../icons";
+import { AlertTriangle, MoreHorizontal, Play, Trash2, Users } from "../icons";
 import { cn } from "../lib/utils";
 import { ConfirmDialog } from "../ui/dialog";
 import {
@@ -13,12 +13,16 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { GroupVoicesFlow, type GroupTarget } from "./GroupVoicesDialog";
 import { SuggestedClips } from "./SuggestedClips";
 import { ProgressBar, TrainingSession } from "./TrainingSession";
 import { VoiceClipList } from "./VoiceClipList";
 import { daysUntil, formatDay, voiceStateLabel } from "./peopleFormat";
+import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
 import { CONFIDENT_MIN_LINES, CONFIDENT_MIN_MEETINGS, progressPart } from "./voiceProgress";
 import type {
+  AnswerResult,
+  GroupMismatch,
   PersonDetail as PersonDetailData,
   PersonMeeting,
   PersonSummary,
@@ -29,7 +33,10 @@ import type {
 interface PersonDetailProps {
   person: PersonDetailData;
   people: PersonSummary[];
-  onAnswer: (suggestion: VoiceSuggestion, answer: VoiceSuggestionAnswer) => Promise<void>;
+  onAnswer: (
+    suggestion: VoiceSuggestion,
+    answer: VoiceSuggestionAnswer
+  ) => Promise<AnswerResult | void>;
   onRemoveClip: (clipId: number) => void;
   onDelete: () => void;
   onMerge: (intoKey: string) => void;
@@ -48,6 +55,7 @@ export function PersonDetail({
   const { t, i18n } = useTranslation();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [training, setTraining] = useState(false);
+  const [group, setGroup] = useState<GroupTarget | null>(null);
   const displayName = person.isSelf ? t("notes.speaker.you") : person.name;
   const subtitle = [
     person.email,
@@ -61,6 +69,12 @@ export function PersonDetail({
   );
   const canMerge = person.profileId != null && !person.isSelf && mergeTargets.length > 0;
   const canDelete = person.profileId != null && !person.isSelf;
+  const answerRow = async (suggestion: VoiceSuggestion, answer: VoiceSuggestionAnswer) => {
+    const result = await onAnswer(suggestion, answer);
+    if (result && result.success && result.openGroup) {
+      setGroup({ noteId: result.openGroup.noteId, namedName: result.openGroup.namedName });
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-3xl px-6 py-5">
@@ -121,10 +135,23 @@ export function PersonDetail({
       </div>
 
       <div className="flex flex-col gap-3">
+        {person.groupMismatches.map((mismatch) => (
+          <MismatchBanner
+            key={`${mismatch.noteId}|${mismatch.namedName}|${mismatch.soundsLike.profileId ?? mismatch.soundsLike.name}`}
+            mismatch={mismatch}
+            onReview={() =>
+              setGroup({
+                noteId: mismatch.noteId,
+                namedName: mismatch.namedName,
+                noteTitle: mismatch.noteTitle ?? "",
+              })
+            }
+          />
+        ))}
         <VoiceCard person={person} onTrain={() => setTraining(true)} />
         <MeetingsCard meetings={person.meetings} onOpenNote={onOpenNote} />
         <VoiceClipList clips={person.clips} onRemove={onRemoveClip} />
-        <SuggestedClips person={person} people={people} onAnswer={onAnswer} />
+        <SuggestedClips person={person} people={people} onAnswer={answerRow} />
       </div>
 
       <TrainingSession
@@ -132,7 +159,17 @@ export function PersonDetail({
         people={people}
         open={training}
         onClose={() => setTraining(false)}
-        onOpenGroup={openNothingYet}
+        onOpenGroup={(noteId, namedName) => {
+          setTraining(false);
+          setGroup({ noteId, namedName });
+        }}
+      />
+
+      <GroupVoicesFlow
+        target={group}
+        people={people}
+        onClose={() => setGroup(null)}
+        onOpenGroup={setGroup}
       />
 
       <ConfirmDialog
@@ -151,7 +188,34 @@ export function PersonDetail({
   );
 }
 
-const openNothingYet = () => {};
+function MismatchBanner({ mismatch, onReview }: { mismatch: GroupMismatch; onReview: () => void }) {
+  const { t } = useTranslation();
+  const youLabel = t("notes.speaker.you");
+  const label = (name: string) => (isYouSpeakerName(name, youLabel) ? youLabel : name);
+  return (
+    <section className="flex flex-wrap items-center gap-3 rounded-lg border border-amber bg-amber-surface px-3.5 py-3">
+      <AlertTriangle size={16} className="shrink-0 text-amber-solid" />
+      <div className="min-w-0 flex-1 basis-56">
+        <p dir="auto" className="text-sm text-primary">
+          {t("people.groups.banner", {
+            count: mismatch.count,
+            namedName: label(mismatch.namedName),
+            noteTitle: mismatch.noteTitle || t("people.untitledMeeting"),
+            name: label(mismatch.soundsLike.name),
+          })}
+        </p>
+        <p className="mt-0.5 text-[11px] text-secondary">{t("people.groups.bannerHint")}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onReview}
+        className="shrink-0 rounded-md border border-default bg-surface-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-text-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {t("people.groups.reviewThem")}
+      </button>
+    </section>
+  );
+}
 
 function VoiceCard({ person, onTrain }: { person: PersonDetailData; onTrain: () => void }) {
   const { t } = useTranslation();

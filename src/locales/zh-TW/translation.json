@@ -4857,7 +4857,29 @@
     "meetingCount_other": "{{count}} 場會議",
     "groups": {
       "known": "已知聲音",
-      "noVoice": "尚無聲音"
+      "noVoice": "尚無聲音",
+      "banner_one": "{{noteTitle}} 中標為 {{namedName}} 的 {{count}} 行聽起來像 {{name}}",
+      "banner_other": "{{noteTitle}} 中標為 {{namedName}} 的 {{count}} 行聽起來像 {{name}}",
+      "bannerHint": "在那場會議中，一個名字下可能有不只一個聲音。",
+      "reviewThem": "去檢查",
+      "title": "拆分聲音群組",
+      "heading": "標為 {{name}} 的行",
+      "headingIn": "{{noteTitle}} 中標為 {{name}} 的行",
+      "summary_one": "{{count}} 行，其中 {{heard}} 行有可比對的聲音",
+      "summary_other": "{{count}} 行，其中 {{heard}} 行有可比對的聲音",
+      "soundsLike": "聽起來像 {{name}}",
+      "notSure": "不確定",
+      "lines_one": "待檢查 {{count}} 行",
+      "lines_other": "待檢查 {{count}} 行",
+      "answers": "目前你確認了 {{total}} 行中的 {{yes}} 行",
+      "notSureHint": "太難分辨，或太短",
+      "matchesName": "與名字一致",
+      "review": "檢查",
+      "move_one": "將 {{count}} 行移給 {{name}}",
+      "move_other": "將 {{count}} 行移給 {{name}}",
+      "moveLocked": "請先檢查其中幾行",
+      "empty": "標為 {{name}} 的行中沒有找到其他聲音。",
+      "findOtherVoices": "尋找此群組中的其他聲音"
     },
     "row": {
       "yourVoice": "你的聲音",
@@ -4895,7 +4917,6 @@
       "start": "確認下方的一則建議，或在轉錄中將說話者命名為 {{name}}，即可開始學習其聲音。",
       "startSelf": "確認下方你的發言，或在轉錄中將其標記為你的發言，即可開始學習你的聲音。",
       "clipsLabel": "已確認片段",
-      "clipMeetingsLabel": "含片段的會議",
       "reviewValue": "{{right}} / {{total}}",
       "reviewLabel_one": "最近 {{count}} 次檢查中正確的發言",
       "reviewLabel_other": "最近 {{count}} 次檢查中正確的發言",
@@ -4932,13 +4953,18 @@
       "leastCertainFirst": "最不確定的排在前面，因為它們最能幫助應用程式學習",
       "speakerLines_one": "此說話者共 {{count}} 句",
       "speakerLines_other": "此說話者共 {{count}} 句",
-      "strongMatch": "高度相符",
-      "unsureMatch": "相符程度不確定",
       "itsPerson": "是 {{name}}",
       "itsMe": "是我",
       "someoneElse": "其他人",
-      "notPerson": "不是 {{name}}",
-      "notMe": "不是我"
+      "why": {
+        "unverified": "未驗證的片段",
+        "mismatch": "標為 {{other}}，聽起來像 {{name}}",
+        "close": "可能是 {{name}} 或 {{other}}",
+        "maybe": "可能是 {{name}}",
+        "check": "標為 {{name}}，不確定"
+      },
+      "soundsLike": "聽起來像 {{name}}？",
+      "soundsCloser": "比起 {{other}}，更像 {{name}}"
     },
     "training": {
       "train": "訓練 {{name}} 的聲音",
@@ -4989,7 +5015,8 @@
         "hint": "短句和語助詞不會列出。與 {{name}} 的新會議會帶來更多。",
         "hintSelf": "短句和語助詞不會列出。新的會議會帶來更多。",
         "close": "完成"
-      }
+      },
+      "unverified": "未驗證"
     }
   }
 }

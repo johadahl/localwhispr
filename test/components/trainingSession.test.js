@@ -201,21 +201,21 @@ async function mount(t, { start, api = {}, props = {} }) {
     await act(() => root.unmount());
     container.remove();
   });
-  await act(() =>
-    root.render(
-      React.createElement(TrainingSession, {
-        person: start,
-        people: PEOPLE,
-        open: true,
-        onClose: () => {
-          calls.close += 1;
-        },
-        onOpenGroup: (noteId, speakerId) => calls.group.push({ noteId, speakerId }),
-        ...props,
-      })
-    )
-  );
+  const element = (extra = {}) =>
+    React.createElement(TrainingSession, {
+      person: start,
+      people: PEOPLE,
+      open: true,
+      onClose: () => {
+        calls.close += 1;
+      },
+      onOpenGroup: (noteId, namedName) => calls.group.push({ noteId, namedName }),
+      ...props,
+      ...extra,
+    });
+  await act(() => root.render(element()));
   await settle();
+  calls.rerender = (extra) => act(() => root.render(element(extra)));
   calls.fireChanged = () => act(() => [...changed].forEach((callback) => callback()));
   return calls;
 }
@@ -410,13 +410,70 @@ test("a sample answer that opens the group calls onOpenGroup", async (t) => {
   const calls = await mount(t, {
     start: person([card("a", { kind: "sample", tier: 0 })]),
     api: {
-      answer: () => ({ success: true, undoId: "u1", openGroup: { noteId: 4, speakerId: "s2" } }),
+      answer: () => ({
+        success: true,
+        undoId: "u1",
+        openGroup: { noteId: 4, speakerId: "s2", namedName: "Charlotta" },
+      }),
       get: () => ({ success: true, person: person([]) }),
     },
   });
   await press("y");
   await settle();
-  assert.deepEqual(calls.group, [{ noteId: 4, speakerId: "s2" }]);
+  assert.deepEqual(calls.group, [{ noteId: 4, namedName: "Charlotta" }]);
+});
+
+test("a group answer that lands after the session closed opens nothing", async (t) => {
+  const pending = deferred();
+  const calls = await mount(t, {
+    start: person([card("a", { kind: "sample", tier: 0 })]),
+    api: {
+      answer: () => pending.promise,
+      get: () => ({ success: true, person: person([]) }),
+    },
+  });
+  await press("y");
+  await calls.rerender({ open: false });
+  pending.resolve({
+    success: true,
+    undoId: "u1",
+    openGroup: { noteId: 4, speakerId: "s2", namedName: "Charlotta" },
+  });
+  await settle();
+  assert.deepEqual(calls.group, []);
+});
+
+test("a review of a group's lines shows only those lines, in queue order", async (t) => {
+  const calls = await mount(t, {
+    start: person([card("a"), card("b"), card("c", { useful: false }), card("d")]),
+    props: { lineKeys: ["system|d", "system|c", "system|b"] },
+    api: {
+      get: (_key, n) => ({
+        success: true,
+        person: person(
+          [card("a"), card("c", { useful: false }), card("d")].slice(0, n === 1 ? 3 : 1)
+        ),
+      }),
+    },
+  });
+  assert.ok(dialogText().includes("Line b"));
+  assert.ok(dialogText().includes("0 answered · 3 left"));
+  await press("1");
+  await settle();
+  assert.equal(calls.answer[0].suggestion.id, "line:b");
+  assert.ok(dialogText().includes("Line c"), "a filler in the group is still offered");
+  await press("1");
+  await settle();
+  assert.ok(dialogText().includes("Nothing more worth reviewing for Ingvar right now"));
+});
+
+test("the Someone else picker shows no N key it can't take", async (t) => {
+  await mount(t, { start: person([card("a")]) });
+  await press("3");
+  await settle();
+  const row = button("Not Ingvar · not sure who");
+  assert.ok(row);
+  assert.equal(row.querySelector("kbd"), null);
 });
 
 test("Space replays, and Escape closes the picker before the session", async (t) => {

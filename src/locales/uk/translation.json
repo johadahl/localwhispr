@@ -4925,7 +4925,37 @@
     "meetingCount_other": "{{count}} зустрічі",
     "groups": {
       "known": "Голос відомий",
-      "noVoice": "Голосу ще немає"
+      "noVoice": "Голосу ще немає",
+      "banner_one": "Репліки з підписом {{namedName}} у «{{noteTitle}}» схожі на {{name}}: {{count}}",
+      "banner_few": "Репліки з підписом {{namedName}} у «{{noteTitle}}» схожі на {{name}}: {{count}}",
+      "banner_many": "Репліки з підписом {{namedName}} у «{{noteTitle}}» схожі на {{name}}: {{count}}",
+      "banner_other": "Репліки з підписом {{namedName}} у «{{noteTitle}}» схожі на {{name}}: {{count}}",
+      "bannerHint": "Під одним іменем на цій зустрічі може бути кілька голосів.",
+      "reviewThem": "Перевірити",
+      "title": "Розділити групу голосів",
+      "heading": "Репліки з підписом {{name}}",
+      "headingIn": "Репліки з підписом {{name}} у «{{noteTitle}}»",
+      "summary_one": "Реплік: {{count}}, з голосом для порівняння: {{heard}}",
+      "summary_few": "Реплік: {{count}}, з голосом для порівняння: {{heard}}",
+      "summary_many": "Реплік: {{count}}, з голосом для порівняння: {{heard}}",
+      "summary_other": "Реплік: {{count}}, з голосом для порівняння: {{heard}}",
+      "soundsLike": "Схоже на {{name}}",
+      "notSure": "Неясно",
+      "lines_one": "{{count}} репліка на перевірку",
+      "lines_few": "{{count}} репліки на перевірку",
+      "lines_many": "{{count}} реплік на перевірку",
+      "lines_other": "{{count}} репліки на перевірку",
+      "answers": "поки ви підтвердили {{yes}} з {{total}}",
+      "notSureHint": "надто схоже або надто коротко",
+      "matchesName": "Збігається з підписом",
+      "review": "Перевірити",
+      "move_one": "Перенести до {{name}}: {{count}}",
+      "move_few": "Перенести до {{name}}: {{count}}",
+      "move_many": "Перенести до {{name}}: {{count}}",
+      "move_other": "Перенести до {{name}}: {{count}}",
+      "moveLocked": "Спершу перевірте кілька з цих реплік",
+      "empty": "Інших голосів серед реплік з підписом {{name}} немає.",
+      "findOtherVoices": "Знайти інші голоси в цій групі"
     },
     "row": {
       "yourVoice": "Ваш голос",
@@ -4967,7 +4997,6 @@
       "start": "Підтвердьте одну з пропозицій нижче або вкажіть «{{name}}» у розшифровці, щоб застосунок почав вивчати цей голос.",
       "startSelf": "Підтвердьте свої репліки нижче або позначте їх як свої в розшифровці, щоб застосунок почав вивчати ваш голос.",
       "clipsLabel": "підтверджені фрагменти",
-      "clipMeetingsLabel": "зустрічі з фрагментами",
       "reviewValue": "{{right}} з {{total}}",
       "reviewLabel_one": "реплік правильно в останніх перевірках: {{count}}",
       "reviewLabel_few": "реплік правильно в останніх перевірках: {{count}}",
@@ -5016,13 +5045,18 @@
       "speakerLines_few": "{{count}} репліки цього мовця",
       "speakerLines_many": "{{count}} реплік цього мовця",
       "speakerLines_other": "{{count}} репліки цього мовця",
-      "strongMatch": "сильний збіг",
-      "unsureMatch": "непевний збіг",
       "itsPerson": "Це {{name}}",
       "itsMe": "Це я",
       "someoneElse": "Хтось інший",
-      "notPerson": "Не {{name}}",
-      "notMe": "Не я"
+      "why": {
+        "unverified": "неперевірений фрагмент",
+        "mismatch": "підписано як {{other}}, схоже на {{name}}",
+        "close": "може бути {{name}} або {{other}}",
+        "maybe": "можливо, {{name}}",
+        "check": "підписано як {{name}}, без певності"
+      },
+      "soundsLike": "схоже на {{name}}?",
+      "soundsCloser": "більше схоже на {{name}}, ніж на {{other}}"
     },
     "training": {
       "train": "Навчити голос: {{name}}",
@@ -5081,7 +5115,8 @@
         "hint": "Короткі репліки та слова-паразити не враховуються. Нові зустрічі з {{name}} додадуть ще.",
         "hintSelf": "Короткі репліки та слова-паразити не враховуються. Нові зустрічі додадуть ще.",
         "close": "Готово"
-      }
+      },
+      "unverified": "Не перевірено"
     }
   }
 }

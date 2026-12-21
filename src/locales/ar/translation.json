@@ -5017,7 +5017,45 @@
     "meetingCount_other": "{{count}} اجتماع",
     "groups": {
       "known": "صوت معروف",
-      "noVoice": "لا صوت بعد"
+      "noVoice": "لا صوت بعد",
+      "banner_zero": "أسطر باسم {{namedName}} في {{noteTitle}} تشبه صوت {{name}}: {{count}}",
+      "banner_one": "أسطر باسم {{namedName}} في {{noteTitle}} تشبه صوت {{name}}: {{count}}",
+      "banner_two": "أسطر باسم {{namedName}} في {{noteTitle}} تشبه صوت {{name}}: {{count}}",
+      "banner_few": "أسطر باسم {{namedName}} في {{noteTitle}} تشبه صوت {{name}}: {{count}}",
+      "banner_many": "أسطر باسم {{namedName}} في {{noteTitle}} تشبه صوت {{name}}: {{count}}",
+      "banner_other": "أسطر باسم {{namedName}} في {{noteTitle}} تشبه صوت {{name}}: {{count}}",
+      "bannerHint": "قد يضم اسم واحد أكثر من صوت في ذلك الاجتماع.",
+      "reviewThem": "راجعها",
+      "title": "تقسيم مجموعة أصوات",
+      "heading": "الأسطر باسم {{name}}",
+      "headingIn": "الأسطر باسم {{name}} في {{noteTitle}}",
+      "summary_zero": "الأسطر: {{count}}، منها {{heard}} بصوت يمكن مقارنته",
+      "summary_one": "الأسطر: {{count}}، منها {{heard}} بصوت يمكن مقارنته",
+      "summary_two": "الأسطر: {{count}}، منها {{heard}} بصوت يمكن مقارنته",
+      "summary_few": "الأسطر: {{count}}، منها {{heard}} بصوت يمكن مقارنته",
+      "summary_many": "الأسطر: {{count}}، منها {{heard}} بصوت يمكن مقارنته",
+      "summary_other": "الأسطر: {{count}}، منها {{heard}} بصوت يمكن مقارنته",
+      "soundsLike": "يشبه صوت {{name}}",
+      "notSure": "غير واضح",
+      "lines_zero": "أسطر للمراجعة: {{count}}",
+      "lines_one": "أسطر للمراجعة: {{count}}",
+      "lines_two": "أسطر للمراجعة: {{count}}",
+      "lines_few": "أسطر للمراجعة: {{count}}",
+      "lines_many": "أسطر للمراجعة: {{count}}",
+      "lines_other": "أسطر للمراجعة: {{count}}",
+      "answers": "أجبت بنعم على {{yes}} من {{total}} حتى الآن",
+      "notSureHint": "متقاربة جدًا أو قصيرة جدًا",
+      "matchesName": "يطابق الاسم",
+      "review": "مراجعة",
+      "move_zero": "نقل إلى {{name}}: {{count}}",
+      "move_one": "نقل إلى {{name}}: {{count}}",
+      "move_two": "نقل إلى {{name}}: {{count}}",
+      "move_few": "نقل إلى {{name}}: {{count}}",
+      "move_many": "نقل إلى {{name}}: {{count}}",
+      "move_other": "نقل إلى {{name}}: {{count}}",
+      "moveLocked": "راجع بعض هذه الأسطر أولًا",
+      "empty": "لا توجد أصوات أخرى في الأسطر باسم {{name}}.",
+      "findOtherVoices": "البحث عن أصوات أخرى في هذه المجموعة"
     },
     "row": {
       "yourVoice": "صوتك",
@@ -5063,7 +5101,6 @@
       "start": "أكّد أحد الاقتراحات أدناه، أو سمِّ {{name}} في تفريغ نصي، ليبدأ التطبيق في تعلّم صوته.",
       "startSelf": "أكّد أسطرك أدناه، أو حدّدها على أنها لك في تفريغ نصي، ليبدأ التطبيق في تعلّم صوتك.",
       "clipsLabel": "مقاطع مؤكدة",
-      "clipMeetingsLabel": "اجتماعات فيها مقاطع",
       "reviewValue": "{{right}} من {{total}}",
       "reviewLabel_zero": "سطرًا صحيحًا في آخر {{count}} مراجعة",
       "reviewLabel_one": "سطرًا صحيحًا في آخر مراجعة",
@@ -5124,13 +5161,18 @@
       "speakerLines_few": "{{count}} أسطر من هذا المتحدث",
       "speakerLines_many": "{{count}} سطرًا من هذا المتحدث",
       "speakerLines_other": "{{count}} سطر من هذا المتحدث",
-      "strongMatch": "تطابق قوي",
-      "unsureMatch": "تطابق غير مؤكد",
       "itsPerson": "إنه {{name}}",
       "itsMe": "إنه أنا",
       "someoneElse": "شخص آخر",
-      "notPerson": "ليس {{name}}",
-      "notMe": "ليس أنا"
+      "why": {
+        "unverified": "مقطع غير مؤكد",
+        "mismatch": "باسم {{other}}، ويشبه صوت {{name}}",
+        "close": "قد يكون {{name}} أو {{other}}",
+        "maybe": "قد يكون {{name}}",
+        "check": "باسم {{name}}، دون يقين"
+      },
+      "soundsLike": "يشبه صوت {{name}}؟",
+      "soundsCloser": "أقرب إلى صوت {{name}} منه إلى {{other}}"
     },
     "training": {
       "train": "تدريب صوت {{name}}",
@@ -5197,7 +5239,8 @@
         "hint": "تُستبعد الأسطر القصيرة وكلمات الحشو. ستأتي الاجتماعات الجديدة مع {{name}} بالمزيد.",
         "hintSelf": "تُستبعد الأسطر القصيرة وكلمات الحشو. ستأتي الاجتماعات الجديدة بالمزيد.",
         "close": "تم"
-      }
+      },
+      "unverified": "غير مؤكد"
     }
   }
 }

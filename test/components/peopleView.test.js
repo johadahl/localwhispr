@@ -92,6 +92,7 @@ const detail = (overrides) => ({
   ],
   clips: [],
   suggestions: [],
+  groupMismatches: [],
   ...overrides,
 });
 
@@ -180,7 +181,7 @@ test("suggestions come three at a time with a way to see more", async () => {
   assert.equal(html.split("Suggested line").length - 1, 3);
   assert.ok(html.includes("Show 2 more"));
   assert.equal(html.split("It&#x27;s Tomas").length - 1, 3);
-  assert.ok(html.includes("unsure match"));
+  assert.ok(html.includes("might be Tomas"));
 });
 
 test("someone with no voice is offered unnamed speakers from their meetings", async () => {
@@ -215,6 +216,67 @@ test("someone with no voice is offered unnamed speakers from their meetings", as
   assert.ok(html.includes("205 lines from this speaker"));
   assert.ok(html.includes("Is any of them Oskar?"));
   assert.ok(!html.includes("More actions"));
+});
+
+const rowProps = {
+  people: [summary()],
+  onAnswer: async () => {},
+  onRemoveClip: () => {},
+  onDelete: () => {},
+  onMerge: () => {},
+  onOpenNote: () => {},
+};
+
+test('a mismatch row shows "named Charlotta, sounds like Ingvar"', async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const charlotta = { name: "Charlotta", profileId: 2, email: null, isSelf: false };
+  const html = renderStatic(PersonDetail, {
+    ...rowProps,
+    person: detail({
+      name: "Ingvar",
+      suggestions: [
+        suggestion(1, {
+          tier: 1,
+          named: { name: "Charlotta", profileId: 2 },
+          alternative: charlotta,
+        }),
+        suggestion(2, {
+          tier: 2,
+          named: null,
+          alternative: { name: "Filip", profileId: 3, email: null, isSelf: false },
+        }),
+        suggestion(3, { tier: 3, named: { name: "Ingvar", profileId: 1 }, alternative: null }),
+      ],
+    }),
+  });
+  assert.match(html, /class="[^"]*text-amber[^"]*"[^>]*>named Charlotta, sounds like Ingvar</);
+  assert.match(html, /class="[^"]*text-brand[^"]*"[^>]*>could be Ingvar or Filip</);
+  assert.match(html, /class="[^"]*text-secondary[^"]*"[^>]*>named Ingvar, not sure</);
+  assert.equal(html.split("It&#x27;s Ingvar").length - 1, 3);
+  assert.equal(html.split("It&#x27;s Charlotta").length - 1, 1);
+  assert.equal(html.split("It&#x27;s Filip").length - 1, 1);
+  assert.equal(html.split("Someone else").length - 1, 3);
+});
+
+test("an unverified clip is marked as such", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const clip = (id, verified) => ({
+    id,
+    noteId: 4,
+    noteTitle: "Weekly",
+    text: `Clip ${id}`,
+    source: "system",
+    durationMs: 4000,
+    createdAt: new Date(NOW).toISOString(),
+    verified,
+  });
+  const html = renderStatic(PersonDetail, {
+    ...rowProps,
+    person: detail({ clipCount: 2, clips: [clip(1, true), clip(2, false)] }),
+  });
+  assert.equal(html.split(">Unverified<").length - 1, 1);
 });
 
 const trainButton = (html) =>

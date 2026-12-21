@@ -482,7 +482,7 @@ class PeopleService {
       .get(noteId, segment.speaker);
     const name = resolvedName(segment, new Map(mapping ? [[segment.speaker, mapping]] : []));
     if (!name || sameName(name, target.name)) return null;
-    return { noteId, speakerId: segment.speaker };
+    return { noteId, speakerId: segment.speaker, namedName: name };
   }
 
   _answerClip(person, suggestion, answer) {

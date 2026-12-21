@@ -4857,7 +4857,29 @@
     "meetingCount_other": "{{count}} meetings",
     "groups": {
       "known": "Voice known",
-      "noVoice": "No voice yet"
+      "noVoice": "No voice yet",
+      "banner_one": "{{count}} line named {{namedName}} in {{noteTitle}} sounds like {{name}}",
+      "banner_other": "{{count}} lines named {{namedName}} in {{noteTitle}} sound like {{name}}",
+      "bannerHint": "One name may cover more than one voice in that meeting.",
+      "reviewThem": "Review them",
+      "title": "Break up a voice group",
+      "heading": "Lines named {{name}}",
+      "headingIn": "Lines named {{name}} in {{noteTitle}}",
+      "summary_one": "{{count}} line, {{heard}} with a voice to compare",
+      "summary_other": "{{count}} lines, {{heard}} with a voice to compare",
+      "soundsLike": "Sounds like {{name}}",
+      "notSure": "Not sure",
+      "lines_one": "{{count}} line to check",
+      "lines_other": "{{count}} lines to check",
+      "answers": "you said yes to {{yes}} of {{total}} so far",
+      "notSureHint": "too close to call, or too short",
+      "matchesName": "Matches name",
+      "review": "Review",
+      "move_one": "Move {{count}} to {{name}}",
+      "move_other": "Move {{count}} to {{name}}",
+      "moveLocked": "Review a few of these lines first",
+      "empty": "No other voices found in the lines named {{name}}.",
+      "findOtherVoices": "Find other voices in this group"
     },
     "row": {
       "yourVoice": "Your voice",
@@ -4895,7 +4917,6 @@
       "start": "Confirm one of the suggestions below, or name {{name}} in a transcript, to start learning their voice.",
       "startSelf": "Confirm your lines below, or mark them as yours in a transcript, to start learning your voice.",
       "clipsLabel": "verified clips",
-      "clipMeetingsLabel": "meetings with clips",
       "reviewValue": "{{right}} of {{total}}",
       "reviewLabel_one": "lines right in your last review",
       "reviewLabel_other": "lines right in your last {{count}} reviews",
@@ -4932,13 +4953,18 @@
       "leastCertainFirst": "least certain first, since those teach the app the most",
       "speakerLines_one": "{{count}} line from this speaker",
       "speakerLines_other": "{{count}} lines from this speaker",
-      "strongMatch": "strong match",
-      "unsureMatch": "unsure match",
       "itsPerson": "It's {{name}}",
       "itsMe": "It's me",
       "someoneElse": "Someone else",
-      "notPerson": "Not {{name}}",
-      "notMe": "Not me"
+      "why": {
+        "unverified": "unverified clip",
+        "mismatch": "named {{other}}, sounds like {{name}}",
+        "close": "could be {{name}} or {{other}}",
+        "maybe": "might be {{name}}",
+        "check": "named {{name}}, not sure"
+      },
+      "soundsLike": "sounds like {{name}}?",
+      "soundsCloser": "sounds closer to {{name}} than {{other}}"
     },
     "training": {
       "train": "Train {{name}}'s voice",
@@ -4989,7 +5015,8 @@
         "hint": "Short lines and fillers are left out. New meetings with {{name}} will bring more.",
         "hintSelf": "Short lines and fillers are left out. New meetings will bring more.",
         "close": "Done"
-      }
+      },
+      "unverified": "Unverified"
     }
   }
 }

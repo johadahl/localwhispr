@@ -83,3 +83,23 @@ test("only a name the owner gave a line counts as the owner's label", async () =
   assert.equal(labelledByOwner({ ...base, speakerName: "Ada" }), false);
   assert.equal(labelledByOwner({ ...base, suggestedName: "Ada", suggestedProfileId: 3 }), false);
 });
+
+test("a line's key is the one main gives it", async () => {
+  const { lineKey, voiceLineFromKey } = await import("../../src/utils/voiceLines.ts");
+  const main = require("../../src/helpers/peopleDirectory.js");
+  const rows = [
+    { id: "a", text: "Hello there", source: "system", timestamp: 4, speaker: "speaker_0" },
+    { id: "b", text: "  spaced   out\ntext ", source: "mic", timestamp: 12.375 },
+    { id: "c", text: "a | pipe", source: "system", timestamp: 0 },
+    { id: "d", text: "no time", source: "system" },
+  ];
+  for (const row of rows) assert.equal(lineKey(row), main.lineKey(row));
+  assert.deepEqual(voiceLineFromKey(main.lineKey(rows[2])), {
+    source: "system",
+    timestamp: 0,
+    text: "a | pipe",
+    speaker: null,
+    recordingId: null,
+  });
+  assert.equal(voiceLineFromKey(main.lineKey(rows[3])), null);
+});

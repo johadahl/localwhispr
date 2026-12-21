@@ -36,6 +36,7 @@ export default function PeopleView({ onOpenNote }: PeopleViewProps) {
     if (!detail) return;
     const result = await answer(suggestion, value);
     if (!result.success) fail(result.error);
+    return result;
   };
 
   const handleRemoveClip = async (clipId: number) => {

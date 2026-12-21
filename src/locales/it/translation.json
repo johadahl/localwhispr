@@ -4866,7 +4866,33 @@
     "meetingCount_other": "{{count}} riunioni",
     "groups": {
       "known": "Voce conosciuta",
-      "noVoice": "Ancora nessuna voce"
+      "noVoice": "Ancora nessuna voce",
+      "banner_one": "{{count}} riga col nome {{namedName}} in {{noteTitle}} sembra {{name}}",
+      "banner_many": "{{count}} righe col nome {{namedName}} in {{noteTitle}} sembrano {{name}}",
+      "banner_other": "{{count}} righe col nome {{namedName}} in {{noteTitle}} sembrano {{name}}",
+      "bannerHint": "Uno stesso nome può coprire più di una voce in quella riunione.",
+      "reviewThem": "Controllale",
+      "title": "Separa un gruppo di voci",
+      "heading": "Righe col nome {{name}}",
+      "headingIn": "Righe col nome {{name}} in {{noteTitle}}",
+      "summary_one": "{{count}} riga, {{heard}} con una voce da confrontare",
+      "summary_many": "{{count}} righe, {{heard}} con una voce da confrontare",
+      "summary_other": "{{count}} righe, {{heard}} con una voce da confrontare",
+      "soundsLike": "Sembra {{name}}",
+      "notSure": "Incerto",
+      "lines_one": "{{count}} riga da controllare",
+      "lines_many": "{{count}} righe da controllare",
+      "lines_other": "{{count}} righe da controllare",
+      "answers": "finora hai detto sì a {{yes}} su {{total}}",
+      "notSureHint": "troppo simili, o troppo brevi",
+      "matchesName": "Corrisponde al nome",
+      "review": "Controlla",
+      "move_one": "Sposta {{count}} a {{name}}",
+      "move_many": "Sposta {{count}} a {{name}}",
+      "move_other": "Sposta {{count}} a {{name}}",
+      "moveLocked": "Prima controlla alcune di queste righe",
+      "empty": "Nessun'altra voce nelle righe col nome {{name}}.",
+      "findOtherVoices": "Trova altre voci in questo gruppo"
     },
     "row": {
       "yourVoice": "La tua voce",
@@ -4906,7 +4932,6 @@
       "start": "Conferma uno dei suggerimenti qui sotto, o dai il nome {{name}} in una trascrizione, per iniziare a imparare la sua voce.",
       "startSelf": "Conferma le tue righe qui sotto, o segnale come tue in una trascrizione, per iniziare a imparare la tua voce.",
       "clipsLabel": "clip verificate",
-      "clipMeetingsLabel": "riunioni con clip",
       "reviewValue": "{{right}} su {{total}}",
       "reviewLabel_one": "righe corrette nella tua ultima revisione",
       "reviewLabel_many": "righe corrette nelle tue ultime {{count}} revisioni",
@@ -4949,13 +4974,18 @@
       "speakerLines_one": "{{count}} riga di questo interlocutore",
       "speakerLines_many": "{{count}} righe di questo interlocutore",
       "speakerLines_other": "{{count}} righe di questo interlocutore",
-      "strongMatch": "corrispondenza forte",
-      "unsureMatch": "corrispondenza incerta",
       "itsPerson": "È {{name}}",
       "itsMe": "Sono io",
       "someoneElse": "Qualcun altro",
-      "notPerson": "Non è {{name}}",
-      "notMe": "Non sono io"
+      "why": {
+        "unverified": "clip non verificata",
+        "mismatch": "col nome {{other}}, sembra {{name}}",
+        "close": "potrebbe essere {{name}} o {{other}}",
+        "maybe": "forse è {{name}}",
+        "check": "col nome {{name}}, incerto"
+      },
+      "soundsLike": "sembra {{name}}?",
+      "soundsCloser": "sembra più {{name}} che {{other}}"
     },
     "training": {
       "train": "Addestra la voce di {{name}}",
@@ -5006,7 +5036,8 @@
         "hint": "Le righe brevi e i riempitivi sono esclusi. Nuove riunioni con {{name}} ne porteranno altre.",
         "hintSelf": "Le righe brevi e i riempitivi sono esclusi. Nuove riunioni ne porteranno altre.",
         "close": "Fatto"
-      }
+      },
+      "unverified": "Non verificata"
     }
   }
 }
