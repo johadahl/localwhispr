@@ -1258,6 +1258,9 @@ export function MeetingTranscriptChat({
       ? Math.max(0, Math.ceil((recording.expiresAt - Date.now()) / 86400000))
       : null;
   useEffect(() => {
+    if (isRecording) setGroupTarget(null);
+  }, [isRecording]);
+  useEffect(() => {
     if (reviewSegmentId && !segments.some((segment) => segment.id === reviewSegmentId)) {
       setReviewSegmentId(null);
     }

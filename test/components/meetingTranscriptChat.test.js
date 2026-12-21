@@ -550,3 +550,22 @@ test("the speaker menu offers Find other voices only after the call", async (t) 
       ?.textContent.includes("Break up a voice group")
   );
 });
+
+test("a recording that starts closes the group dialog for good", async (t) => {
+  const calls = await mountChat(t, {});
+  await click(buttonNamed("Charlotta"));
+  await settle();
+  await click(buttonNamed("Find other voices in this group"));
+  await settle();
+  assert.ok(dom.win.document.querySelector('[role="dialog"]'));
+  await calls.rerender({ isRecording: true });
+  await settle();
+  await calls.rerender({ isRecording: false });
+  await settle();
+  assert.equal(
+    [...dom.win.document.querySelectorAll('[role="dialog"]')].filter((el) =>
+      el.textContent.includes("Break up a voice group")
+    ).length,
+    0
+  );
+});

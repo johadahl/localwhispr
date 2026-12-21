@@ -127,15 +127,6 @@ export function usePeople() {
     [followPerson]
   );
 
-  const undo = useCallback(
-    async (undoId: string): Promise<PeopleResult> =>
-      (await window.electronAPI?.peopleUndoAnswer?.(undoId)) ?? {
-        success: false,
-        error: "unavailable",
-      },
-    []
-  );
-
   return {
     people,
     loading,
@@ -146,6 +137,5 @@ export function usePeople() {
     refresh,
     followPerson,
     answer,
-    undo,
   };
 }
