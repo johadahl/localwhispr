@@ -98,6 +98,37 @@ const click = (element) => {
 
 const INGVAR = { key: "p:1", profileId: 1, name: "Ingvar" };
 const CHARLOTTA = { key: "p:2", profileId: 2, name: "Charlotta" };
+const PEOPLE = [
+  { key: "p:1", profileId: 1, name: "Ingvar", email: "ingvar@example.com", isSelf: false },
+  { key: "p:2", profileId: 2, name: "Charlotta", email: null, isSelf: false },
+  { key: "self", profileId: null, name: "You", email: null, isSelf: true },
+];
+const reviewButtons = () =>
+  [...doc().querySelectorAll("button")].filter((el) => el.textContent.trim() === "Review");
+
+const card = (key, text) => ({
+  id: `line:${key}`,
+  kind: "line",
+  tier: 1,
+  noteId: 4,
+  noteTitle: "Check-in",
+  noteDate: NOW - DAY,
+  recordingId: "rec1",
+  durationMs: 6000,
+  named: { name: "Charlotta", profileId: 2 },
+  groupKey: `4|${key}`,
+  context: { before: null, after: null },
+  certaintyLabel: "unsure",
+  appProfileId: 1,
+  appLabel: "Ingvar",
+  alternative: { name: "Charlotta", profileId: 2, email: null, isSelf: false },
+  useful: true,
+  line: { source: "system", timestamp: 10, text, speaker: "speaker_0", recordingId: "rec1" },
+  lineKey: key,
+  speakerId: "speaker_0",
+  certainty: 0.6,
+  voiceGuess: { key: "p:1", profileId: 1, name: "Ingvar", score: 0.7 },
+});
 
 const group = (canMove) => ({
   noteId: 4,
@@ -133,7 +164,7 @@ const group = (canMove) => ({
 });
 
 function installApi(api = {}) {
-  const calls = { group: [], move: [] };
+  const calls = { group: [], move: [], get: [] };
   const changed = new Set();
   happyWindow.electronAPI = {
     peopleGroupVoices: async (noteId, namedName) => {
@@ -143,6 +174,10 @@ function installApi(api = {}) {
     peopleMoveLines: async (request) => {
       calls.move.push(request);
       return api.move ? api.move(request) : { success: true, moved: request.lineKeys.length };
+    },
+    peopleGet: async (key, options) => {
+      calls.get.push(key);
+      return api.get ? api.get(key, options) : { success: false, error: "person_not_found" };
     },
     onPeopleChanged: (callback) => {
       changed.add(callback);
@@ -231,8 +266,9 @@ test("Move is disabled until canMove", async (t) => {
       noteId: 4,
       namedName: "Charlotta",
       open: true,
+      people: PEOPLE,
       onClose: () => {},
-      onReview: (lineKeys, who) => reviews.push({ lineKeys, who }),
+      onReview: (lineKeys, personKey) => reviews.push({ lineKeys, personKey }),
     })
   );
   const move = () => button("Move 3 to Ingvar");
@@ -241,9 +277,9 @@ test("Move is disabled until canMove", async (t) => {
   await click(move());
   assert.equal(calls.move.length, 0);
 
-  await click(button("Review"));
+  await click(reviewButtons()[0]);
   assert.deepEqual(reviews, [
-    { lineKeys: ["system|3|c", "system|4|d", "system|5|e"], who: INGVAR },
+    { lineKeys: ["system|3|c", "system|4|d", "system|5|e"], personKey: "p:1" },
   ]);
 
   const next = installApi({ group: () => ({ success: true, group: group(true) }) });
@@ -273,6 +309,7 @@ test("a refused move shows the error and reloads the group", async (t) => {
       noteId: 4,
       namedName: "Charlotta",
       open: true,
+      people: PEOPLE,
       onClose: () => {},
       onReview: () => {},
     })
@@ -282,4 +319,69 @@ test("a refused move shows the error and reloads the group", async (t) => {
   assert.equal(calls.move.length, 1);
   assert.equal(calls.group.length, 2);
   assert.ok(dialogText().includes("Something went wrong. Try again."));
+});
+
+test("on Charlotta's page, Review on the Ingvar bucket opens Ingvar's session with that bucket's lines", async (t) => {
+  const calls = installApi({
+    get: () => ({
+      success: true,
+      person: person({
+        suggestions: [card("system|9|z", "Line z"), card("system|4|d", "Line d")],
+        suggestionCount: 2,
+      }),
+    }),
+  });
+  await render(
+    t,
+    React.createElement(PersonDetail, {
+      person: person({
+        key: "p:2",
+        profileId: 2,
+        name: "Charlotta",
+        email: null,
+        groupMismatches: [
+          {
+            noteId: 4,
+            noteTitle: "Check-in",
+            namedName: "Charlotta",
+            soundsLike: { name: "Ingvar", profileId: 1 },
+            count: 3,
+          },
+        ],
+      }),
+      people: PEOPLE,
+      onAnswer: async () => {},
+      onRemoveClip: () => {},
+      onDelete: () => {},
+      onMerge: () => {},
+      onOpenNote: () => {},
+    })
+  );
+  await click(button("Review them"));
+  await settle();
+  await click(reviewButtons()[0]);
+  await settle();
+  assert.deepEqual(calls.get, ["p:1"]);
+  assert.ok(dialogText().includes("Training Ingvar's voice"));
+  assert.ok(dialogText().includes("Line d"), "the bucket's line is asked about");
+  assert.ok(!dialogText().includes("Line z"), "a line outside the bucket is not");
+  assert.ok(dialogText().includes("0 answered · 1 left"));
+});
+
+test("Review is off for a voice that isn't in the people list", async (t) => {
+  installApi();
+  await render(
+    t,
+    React.createElement(GroupVoicesDialog, {
+      noteId: 4,
+      namedName: "Charlotta",
+      open: true,
+      people: PEOPLE.filter((entry) => entry.key !== "p:1"),
+      onClose: () => {},
+      onReview: () => {},
+    })
+  );
+  const [ingvar, notSure] = reviewButtons();
+  assert.equal(ingvar.disabled, true);
+  assert.equal(notSure.disabled, false, "Not sure reviews the named person, who is listed");
 });

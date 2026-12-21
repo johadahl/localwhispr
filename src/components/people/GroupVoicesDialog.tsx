@@ -26,7 +26,7 @@ export interface GroupTarget {
   noteTitle?: string | null;
 }
 
-export interface ReviewWho {
+interface ReviewWho {
   key: string | null;
   profileId: number | null;
   name: string;
@@ -37,8 +37,9 @@ export interface GroupVoicesDialogProps {
   namedName: string;
   noteTitle?: string | null;
   open: boolean;
+  people: PersonSummary[] | null;
   onClose: () => void;
-  onReview: (lineKeys: string[], who: ReviewWho) => void;
+  onReview: (lineKeys: string[], personKey: string) => void;
 }
 
 const sameName = (a: string | null | undefined, b: string | null | undefined) =>
@@ -67,6 +68,7 @@ function GroupBody({
   noteId,
   namedName,
   noteTitle,
+  people,
   onReview,
 }: Omit<GroupVoicesDialogProps, "open" | "onClose">) {
   const { t } = useTranslation();
@@ -179,6 +181,17 @@ function GroupBody({
               const label = voice ? voiceName(voice) : null;
               const matches = voice ? matchesName(group.named, voice) : false;
               const answered = bucket.yes + bucket.no;
+              const reviewKey = people
+                ? personKeyFor(
+                    people,
+                    voice ?? {
+                      key: null,
+                      profileId: group.named.profileId,
+                      name: group.named.name,
+                    },
+                    youLabel
+                  )
+                : null;
               const meta = [
                 t("people.groups.lines", { count: bucket.lineKeys.length }),
                 voice
@@ -229,17 +242,9 @@ function GroupBody({
                       {bucket.lineKeys.length > 0 && (
                         <button
                           type="button"
-                          onClick={() =>
-                            onReview(
-                              bucket.lineKeys,
-                              voice ?? {
-                                key: null,
-                                profileId: group.named.profileId,
-                                name: group.named.name,
-                              }
-                            )
-                          }
-                          className="rounded-md border border-default bg-surface-primary px-2.5 py-1 text-xs font-medium text-primary hover:bg-text-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                          disabled={!reviewKey}
+                          onClick={() => reviewKey && onReview(bucket.lineKeys, reviewKey)}
+                          className="rounded-md border border-default bg-surface-primary px-2.5 py-1 text-xs font-medium text-primary hover:bg-text-primary/5 disabled:opacity-50 disabled:hover:bg-surface-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         >
                           {t("people.groups.review")}
                         </button>
@@ -278,11 +283,11 @@ function GroupBody({
 }
 
 function personKeyFor(people: PersonSummary[], who: ReviewWho, youLabel: string) {
-  if (who.key && people.some((person) => person.key === who.key)) return who.key;
   if (who.profileId != null) {
     const byProfile = people.find((person) => person.profileId === who.profileId);
     if (byProfile) return byProfile.key;
   }
+  if (who.key && people.some((person) => person.key === who.key)) return who.key;
   if (isYouSpeakerName(who.name, youLabel)) {
     return people.find((person) => person.isSelf)?.key ?? null;
   }
@@ -306,27 +311,43 @@ export function GroupVoicesFlow({
   onClose: () => void;
   onOpenGroup: (target: GroupTarget) => void;
 }) {
-  const { t } = useTranslation();
-  const youLabel = t("notes.speaker.you");
   const [review, setReview] = useState<ReviewState | null>(null);
+  const [fetched, setFetched] = useState<PersonSummary[] | null>(null);
   const targetRef = useRef(target);
   targetRef.current = target;
+  const list = people ?? fetched;
+  const open = target != null;
 
   useEffect(() => {
     if (!target) setReview(null);
   }, [target]);
 
-  const startReview = async (lineKeys: string[], who: ReviewWho) => {
+  useEffect(() => {
+    if (people || !open) return;
+    let cancelled = false;
+    const load = () => {
+      window.electronAPI
+        ?.peopleList?.()
+        .then((result) => {
+          if (!cancelled) setFetched(result?.success ? (result.people ?? []) : []);
+        })
+        .catch(() => {
+          if (!cancelled) setFetched([]);
+        });
+    };
+    load();
+    const off = window.electronAPI?.onPeopleChanged?.(load);
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, [people, open]);
+
+  const startReview = async (lineKeys: string[], personKey: string) => {
     const asked = targetRef.current;
+    if (!list) return;
     try {
-      let list = people;
-      if (!list) {
-        const result = await window.electronAPI?.peopleList?.();
-        list = result?.success ? (result.people ?? []) : [];
-      }
-      const key = personKeyFor(list, who, youLabel);
-      if (!key) return;
-      const result = await window.electronAPI?.peopleGet?.(key);
+      const result = await window.electronAPI?.peopleGet?.(personKey);
       if (!result?.success || !result.person || targetRef.current !== asked) return;
       setReview({ person: result.person, people: list, lineKeys });
     } catch {
@@ -342,8 +363,9 @@ export function GroupVoicesFlow({
           namedName={target.namedName}
           noteTitle={target.noteTitle}
           open={!review}
+          people={list}
           onClose={onClose}
-          onReview={(lineKeys, who) => void startReview(lineKeys, who)}
+          onReview={(lineKeys, personKey) => void startReview(lineKeys, personKey)}
         />
       )}
       {review && (
