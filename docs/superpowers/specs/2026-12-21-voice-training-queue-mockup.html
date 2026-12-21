@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voice training queue: draft UX</title>
+<style>
+  :root {
+    --bg: #0f0f10; --surface: #151517; --surface-2: #1c1c1f; --border: #2c2c30;
+    --text: #f4f4f5; --text-2: #b4b4bb; --text-3: #84848c;
+    --brand: #4e7cf3; --brand-surface: #161c2c; --brand-border: #2c3b66;
+    --green: #4ade80; --amber: #f2b94b; --red: #f47171;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, "Noto Sans", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text-2); background: var(--surface-2); }
+  .tabs { display: flex; gap: 6px; padding: 14px 24px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 5; align-items: center; }
+  .tabs .label { color: var(--text-3); font-size: 12px; margin-right: 8px; }
+  .tab { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; color: var(--text-2); font-size: 13px; }
+  .tab.on { background: var(--surface-2); color: var(--text); border-color: #45454b; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+  .note { max-width: 920px; margin: 16px auto 0; padding: 10px 14px; border: 1px dashed #3a3a40; border-radius: 8px; color: var(--text-3); font-size: 12.5px; }
+  .note b { color: var(--text-2); font-weight: 600; }
+
+  /* People page */
+  .people { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 56px); }
+  .side { border-right: 1px solid var(--border); padding: 14px 10px; }
+  .search { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: var(--text-3); margin-bottom: 12px; }
+  .group-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); margin: 14px 8px 4px; }
+  .person { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; }
+  .person.on { background: #191d2b; }
+  .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; color: #fff; flex: none; }
+  .person .sub { font-size: 12px; color: var(--text-3); }
+  .badge { margin-left: auto; background: var(--brand); color: #fff; font-size: 11px; border-radius: 999px; padding: 1px 7px; }
+  .main { padding: 28px 40px; max-width: 980px; }
+  h1 { font-size: 28px; margin: 0 0 2px; }
+  .meta { color: var(--text-2); margin-bottom: 18px; }
+  .card { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; background: var(--surface); }
+  .card.brand { border-color: var(--brand-border); background: var(--brand-surface); }
+  .card h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .pill { font-size: 11px; border-radius: 999px; padding: 1px 8px; background: var(--surface-2); color: var(--text-2); text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .pill.amber { color: var(--amber); }
+  .pill.green { color: var(--green); }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  .btn { border: 1px solid var(--border); background: var(--surface-2); border-radius: 7px; padding: 5px 11px; font-size: 13px; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.ghost { background: none; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0 10px; }
+  .bar-label { font-size: 12px; color: var(--text-2); display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--brand); border-radius: 3px; transition: width .4s; }
+  .hint { color: var(--text-3); font-size: 12px; }
+  .banner { display: flex; gap: 12px; align-items: center; border: 1px solid #4a3d1f; background: #1f1a10; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  .banner .ico { width: 28px; height: 28px; border-radius: 50%; background: #3a2f15; display: grid; place-items: center; color: var(--amber); flex: none; }
+  .sugg li { list-style: none; padding: 9px 0; border-top: 1px solid var(--border); }
+  .sugg li:first-child { border-top: none; }
+  .sugg ul { padding: 0; margin: 6px 0 0; }
+  .play { width: 30px; height: 30px; border-radius: 50%; background: var(--brand); border: none; color: #fff; flex: none; display: grid; place-items: center; font-size: 11px; }
+  .quote { font-size: 14px; }
+  .why { font-size: 11.5px; }
+  .why .mis { color: var(--amber); }
+  .why .close { color: #9db4ff; }
+  .why .chk { color: var(--text-2); }
+
+  /* Session */
+  .overlay { position: fixed; inset: 56px 0 0 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 4; }
+  .session { width: min(760px, 94vw); background: #131316; border: 1px solid #34343a; border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
+  .s-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .s-head .title { font-weight: 600; }
+  .s-head .count { color: var(--text-3); font-size: 12px; margin-left: auto; }
+  .s-progress { padding: 10px 18px 12px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: end; }
+  .delta { font-size: 12px; color: var(--green); min-height: 18px; transition: opacity .3s; }
+  .s-body { padding: 22px 26px 10px; min-height: 270px; }
+  .why-chip { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 14px; }
+  .why-chip.mis { color: var(--amber); border-color: #4a3d1f; background: #1f1a10; }
+  .why-chip.close { color: #9db4ff; border-color: var(--brand-border); background: var(--brand-surface); }
+  .ctx { color: var(--text-3); font-size: 13px; margin: 6px 0; }
+  .ctx b { font-weight: 500; color: var(--text-3); }
+  .line { font-size: 19px; line-height: 1.45; margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--brand); }
+  .wave { display: flex; align-items: center; gap: 3px; height: 44px; margin: 16px 0 6px; }
+  .wave i { flex: 1; background: #3a3f52; border-radius: 2px; transition: background .1s; }
+  .wave i.played { background: var(--brand); }
+  .s-meta { font-size: 12px; color: var(--text-3); display: flex; gap: 8px; align-items: center; }
+  .s-actions { display: flex; gap: 8px; padding: 14px 26px 18px; align-items: center; flex-wrap: wrap; }
+  .s-actions .btn { padding: 8px 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; }
+  .s-actions .spacer { flex: 1; }
+  .s-foot { padding: 9px 18px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); display: flex; gap: 14px; flex-wrap: wrap; }
+  .toast { position: absolute; left: 50%; transform: translateX(-50%); top: 128px; background: #1d2a1f; border: 1px solid #2f5a37; color: #c9f5d3; font-size: 13px; padding: 7px 12px; border-radius: 8px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .picker { position: absolute; background: #1a1a1d; border: 1px solid #36363c; border-radius: 9px; width: 240px; box-shadow: 0 12px 30px rgba(0,0,0,.5); padding: 4px; display: none; }
+  .picker button { display: flex; width: 100%; gap: 8px; align-items: center; background: none; border: none; padding: 7px 9px; border-radius: 6px; text-align: left; }
+  .picker button:hover { background: #26262a; }
+  .end { text-align: center; padding: 40px 30px; }
+  .end h2 { margin: 6px 0; }
+
+  /* Transcript */
+  .tx { max-width: 900px; margin: 22px auto; padding: 0 24px; }
+  .chips { display: flex; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 8px; align-items: center; margin-bottom: 18px; position: relative; }
+  .chip { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; background: none; }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .chip .n { color: var(--text-3); }
+  .menu { position: absolute; top: 46px; left: 300px; width: 290px; background: #1a1a1d; border: 1px solid #36363c; border-radius: 9px; padding: 4px; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+  .menu div { padding: 7px 10px; border-radius: 6px; font-size: 13px; }
+  .menu .hi { background: #26262a; }
+  .menu .sep { height: 1px; background: var(--border); padding: 0; margin: 4px 0; }
+  .msg { margin: 14px 0; }
+  .who { font-size: 12.5px; display: inline-flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+  .sounds { font-size: 11px; color: var(--amber); border: 1px dashed #6b5523; border-radius: 999px; padding: 0 7px; }
+  .bubble { background: var(--surface-2); border-radius: 12px; padding: 8px 12px; display: inline-block; max-width: 720px; }
+  .review-bar { margin-top: 6px; border: 1px solid var(--brand-border); background: var(--brand-surface); border-radius: 10px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="tabs">
+  <span class="label">Draft UX</span>
+  <button class="tab on" data-screen="page">1 · Person page</button>
+  <button class="tab" data-screen="session">2 · Training session</button>
+  <button class="tab" data-screen="split">3 · Break up a group</button>
+  <button class="tab" data-screen="tx">4 · Transcript hint</button>
+</div>
+
+<!-- 1. PERSON PAGE -->
+<section class="screen on" id="page">
+  <div class="people">
+    <aside class="side">
+      <div class="search">⌕ Search people</div>
+      <div class="person"><div class="av" style="background:#4fbfa8">Y</div><div><div>You</div><div class="sub">Your voice</div></div><span class="badge">4</span></div>
+      <div class="group-h">Voice known</div>
+      <div class="person"><div class="av" style="background:#c45fc4">C</div><div><div>Charlotta Olsén</div><div class="sub">1 meeting</div></div></div>
+      <div class="person"><div class="av" style="background:#d6577d">F</div><div><div>Filip Pallin</div><div class="sub">1 meeting</div></div></div>
+      <div class="group-h">Learning</div>
+      <div class="person on"><div class="av" style="background:#8c8c5a">I</div><div><div>Ingvar Hamre</div><div class="sub">7 clips · 1 meeting</div></div><span class="badge">38</span></div>
+    </aside>
+    <main class="main">
+      <h1>Ingvar Hamre</h1>
+      <div class="meta">ingvar.hamre@ibinder.com · 1 meeting · last met Dec 21</div>
+
+      <div class="banner">
+        <div class="ico">!</div>
+        <div class="grow">
+          <div><b>38 lines named Charlotta Olsén</b> in Check-in AI inititive sound like Ingvar.</div>
+          <div class="hint">The voice group may hold two people. Review a few and you can move the rest in one step.</div>
+        </div>
+        <button class="btn" data-go="split">Review them</button>
+      </div>
+
+      <div class="card">
+        <h3>Voice <span class="pill amber">Learning</span></h3>
+        <div class="bars">
+          <div>
+            <div class="bar-label"><span>Reviewed lines right</span><span>7 of 10</span></div>
+            <div class="bar"><i style="width:70%"></i></div>
+          </div>
+          <div>
+            <div class="bar-label"><span>Meetings with clips</span><span>1 of 3</span></div>
+            <div class="bar"><i style="width:33%"></i></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="grow hint">After 3 more right answers this meeting is done. To become <b>Voice known</b>, Ingvar also needs clips from 2 more meetings.</div>
+          <button class="btn primary" data-go="session">▶ Train Ingvar's voice</button>
+        </div>
+      </div>
+
+      <div class="card brand sugg">
+        <h3>Suggested voice clips <span class="pill" style="margin-left:auto;background:var(--brand);color:#fff">41 to review</span></h3>
+        <div class="hint">Least certain first. Each answer reorders the rest. Short fillers come last.</div>
+        <ul>
+          <li class="row"><button class="play">▶</button><div class="grow"><div class="quote">“Vi behöver ha en tydlig ägare för det här innan vi går vidare med piloten.”</div><div class="why hint">Check-in AI inititive · Dec 21 · 0:06 · <span class="mis">named Charlotta, sounds like Ingvar</span></div></div><button class="btn primary">✓ It's Ingvar</button><button class="btn">Someone else ▾</button></li>
+          <li class="row"><button class="play">▶</button><div class="grow"><div class="quote">“Och då blir frågan hur mycket av det vi kan återanvända från förra året.”</div><div class="why hint">Check-in AI inititive · Dec 21 · 0:05 · <span class="close">could be Ingvar or Filip</span></div></div><button class="btn primary">✓ It's Ingvar</button><button class="btn">Someone else ▾</button></li>
+          <li class="row"><button class="play">▶</button><div class="grow"><div class="quote">“Jag tror att vi ska börja med kunderna som redan har frågat efter det.”</div><div class="why hint">Check-in AI inititive · Dec 21 · 0:07 · <span class="chk">named Ingvar, not sure</span></div></div><button class="btn primary">✓ It's Ingvar</button><button class="btn">Someone else ▾</button></li>
+        </ul>
+      </div>
+
+      <div class="note"><b>What changed on this page.</b> The Voice card shows the two parts of "Voice known" as progress and holds the entry to the session. Suggestions now include lines named for other people (amber), close calls (blue) and checks of Ingvar's own guesses. Each row says why it was picked. The banner appears when one group in one meeting has 10+ lines that sound like someone else.</div>
+    </main>
+  </div>
+</section>
+
+<!-- 2. SESSION -->
+<section class="screen" id="session">
+  <div class="people" style="filter: blur(1px); opacity:.35">
+    <aside class="side"></aside><main class="main"><h1>Ingvar Hamre</h1></main>
+  </div>
+  <div class="overlay">
+    <div class="session" id="sess" style="position:relative">
+      <div class="s-head">
+        <div class="av" style="background:#8c8c5a">I</div>
+        <div><div class="title">Training Ingvar's voice</div><div class="hint">Every answer updates his voice and picks the next clip.</div></div>
+        <div class="count" id="count">0 answered · 41 left</div>
+        <button class="btn ghost" data-go="page" title="Esc">✕</button>
+      </div>
+      <div class="s-progress">
+        <div><div class="bar-label"><span>Reviewed lines right</span><span id="p1t">7 of 10</span></div><div class="bar"><i id="p1" style="width:70%"></i></div></div>
+        <div><div class="bar-label"><span>Clips</span><span id="p2t">7</span></div><div class="bar"><i id="p2" style="width:35%"></i></div></div>
+        <div class="delta" id="delta"></div>
+      </div>
+      <div id="sbody"></div>
+      <div class="s-foot"><span><kbd>Space</kbd> play again</span><span><kbd>←</kbd> undo last answer</span><span><kbd>Esc</kbd> close</span><span style="margin-left:auto" id="queueinfo"></span></div>
+      <div class="toast" id="toast"></div>
+      <div class="picker" id="picker">
+        <button data-pick="Charlotta Olsén"><span class="av" style="background:#c45fc4;width:22px;height:22px;font-size:11px">C</span>Charlotta Olsén</button>
+        <button data-pick="Filip Pallin"><span class="av" style="background:#d6577d;width:22px;height:22px;font-size:11px">F</span>Filip Pallin</button>
+        <button data-pick="You"><span class="av" style="background:#4fbfa8;width:22px;height:22px;font-size:11px">Y</span>You</button>
+        <button data-pick="new">＋ Someone new…</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. SPLIT -->
+<section class="screen" id="split">
+  <div style="max-width:780px;margin:30px auto;padding:0 24px">
+    <div class="card">
+      <h3>Break up a voice group</h3>
+      <div style="font-size:17px;margin:4px 0 2px">Charlotta Olsén's lines in <b>Check-in AI inititive</b></div>
+      <div class="hint" style="margin-bottom:14px">305 lines were named Charlotta through their group. Heard by you: 4. By voice, they split like this:</div>
+      <div class="row" style="padding:10px 0;border-top:1px solid var(--border)">
+        <div class="av" style="background:#c45fc4">C</div>
+        <div class="grow"><div>Sounds like Charlotta</div><div class="hint">259 lines · 4 heard</div></div>
+        <button class="play">▶</button><button class="play">▶</button>
+        <span class="pill green">Matches name</span>
+      </div>
+      <div class="row" style="padding:10px 0;border-top:1px solid var(--border)">
+        <div class="av" style="background:#8c8c5a">I</div>
+        <div class="grow"><div>Sounds like Ingvar</div><div class="hint">38 lines · you said yes to 3 of 3 so far</div></div>
+        <button class="play">▶</button><button class="play">▶</button>
+        <button class="btn" data-go="session">Review</button>
+        <button class="btn primary">Move 35 to Ingvar</button>
+      </div>
+      <div class="row" style="padding:10px 0;border-top:1px solid var(--border)">
+        <div class="av" style="background:#555">?</div>
+        <div class="grow"><div>Not sure</div><div class="hint">8 lines · too close to call, or too short</div></div>
+        <button class="btn" data-go="session">Review</button>
+      </div>
+    </div>
+    <div class="note"><b>Rules.</b> Nothing moves until you act. "Move" unlocks after 3 yes answers and no no answers in that bucket. Moved lines get Ingvar's name but stay unheard, so they can still be questioned later, and they are never cut as clips. Opened from the banner on the person page, or from "Find other voices in this group" in the transcript's speaker menu.</div>
+  </div>
+</section>
+
+<!-- 4. TRANSCRIPT -->
+<section class="screen" id="tx">
+  <div class="tx">
+    <div class="hint" style="margin-bottom:6px">Recording deleted in 30 days</div>
+    <div class="chips">
+      <span class="hint">👥 Speakers ▾</span>
+      <span class="chip">You <span class="n">(411)</span></span>
+      <span class="chip"><span class="dot" style="background:#5b8def"></span>Filip Pallin <span class="n">(150)</span></span>
+      <span class="chip" style="border-color:#45454b;background:#1c1c1f"><span class="dot" style="background:#4ade80"></span>Charlotta Olsén <span class="n">(305)</span></span>
+      <span class="chip"><span class="dot" style="background:#c2b26b"></span>Ingvar Hamre <span class="n">(7)</span></span>
+      <div class="menu">
+        <div>Rename…</div>
+        <div>Same person as…</div>
+        <div class="sep"></div>
+        <div class="hi">Find other voices in this group <span class="hint">· 38 sound like Ingvar</span></div>
+      </div>
+    </div>
+    <div style="margin-top:110px"></div>
+    <div class="msg"><div class="who" style="color:#4ade80">Charlotta Olsén</div><div><span class="bubble">Ja, men det är väl det vi pratade om förra veckan också.</span></div></div>
+    <div class="msg"><div class="who" style="color:#4ade80">Charlotta Olsén <span class="sounds">sounds like Ingvar?</span></div><div><span class="bubble">Vi behöver ha en tydlig ägare för det här innan vi går vidare med piloten.</span></div>
+      <div class="review-bar"><button class="play">▶</button><span class="grow">Who said this? <span class="hint">· sounds closer to Ingvar than Charlotta</span></span><button class="btn primary">Ingvar</button><button class="btn">Charlotta</button><button class="btn">Someone else ▾</button><button class="btn ghost">Split</button></div>
+    </div>
+    <div class="msg"><div class="who" style="color:#5b8def">Filip Pallin</div><div><span class="bubble">Absolut, och det kan vi ta med i nästa avstämning.</span></div></div>
+    <div class="note"><b>Transcript.</b> Only unheard lines whose voice clearly disagrees with their name get the dashed mark. Clicking the line opens the existing review bar with the voice's best guess first. The speaker menu gains "Find other voices in this group", which opens screen 3.</div>
+  </div>
+</section>
+
+<script>
+const tabs = document.querySelectorAll('.tab');
+function go(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  tabs.forEach(t => t.classList.toggle('on', t.dataset.screen === id));
+  if (id === 'session') render();
+}
+tabs.forEach(t => t.onclick = () => go(t.dataset.screen));
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+
+const queue = [
+  { tier: 'mis', why: 'Named Charlotta, sounds like Ingvar', score: '0.71 vs 0.48', text: 'Vi behöver ha en tydlig ägare för det här innan vi går vidare med piloten.', before: ['Filip', 'Absolut, det håller jag med om.'], after: ['Charlotta', 'Ja, precis.'], dur: '0:06' },
+  { tier: 'close', why: 'Could be Ingvar or Filip', score: '0.58 vs 0.56', text: 'Och då blir frågan hur mycket av det vi kan återanvända från förra året.', before: ['You', 'Vad tänker ni om tidsplanen?'], after: ['Filip', 'Det mesta, skulle jag tro.'], dur: '0:05' },
+  { tier: 'chk', why: 'Named Ingvar, not sure', score: '0.52', text: 'Jag tror att vi ska börja med kunderna som redan har frågat efter det.', before: ['Charlotta', 'Vilka kunder pratar vi om?'], after: ['You', 'Bra poäng.'], dur: '0:07' },
+  { tier: 'mis', why: 'Named Charlotta, sounds like Ingvar', score: '0.66 vs 0.51', text: 'Det kommersiella är inte helt självklart, det beror på hur man paketerar det.', before: ['You', 'Hur ser affärssidan ut?'], after: ['Filip', 'Mm.'], dur: '0:08' },
+  { tier: 'close', why: 'Could be Ingvar or Charlotta', score: '0.55 vs 0.54', text: 'Men vi får inte glömma att fastighetsägarna har helt andra behov än entreprenörerna.', before: ['Filip', 'Det stämmer.'], after: ['You', 'Ja.'], dur: '0:06' },
+];
+const fresh = [
+  { tier: 'mis', why: 'Named Charlotta, sounds like Ingvar', score: '0.69 vs 0.50', text: 'Om vi ska göra det på riktigt så behöver vi en budget för det redan i januari.', before: ['You', 'Okej.'], after: ['Charlotta', 'Ja.'], dur: '0:06', isNew: true },
+  { tier: 'mis', why: 'Named Filip, sounds like Ingvar', score: '0.64 vs 0.53', text: 'Jag kan ta den diskussionen med ledningsgruppen nästa vecka och återkomma.', before: ['Charlotta', 'Vem tar det?'], after: ['You', 'Toppen.'], dur: '0:05', isNew: true },
+];
+let answered = 0, right = 7, reviewed = 10, clips = 7, left = 41, history = [];
+const el = id => document.getElementById(id);
+
+function render() {
+  const body = el('sbody');
+  el('count').textContent = `${answered} answered · ${left} left`;
+  el('p1t').textContent = `${Math.min(right, 10)} of 10`;
+  el('p1').style.width = Math.min(right * 10, 100) + '%';
+  el('p2t').textContent = `${clips}`;
+  el('p2').style.width = Math.min(clips * 5, 100) + '%';
+  el('queueinfo').textContent = queue.length ? `Next: ${queue.length - 1} ready · ordered by how unsure the app is` : '';
+  if (!queue.length) {
+    body.innerHTML = `<div class="end"><div style="font-size:30px">✓</div><h2>Nothing more worth reviewing for Ingvar right now</h2>
+      <div class="hint">${answered} answered this session · ${clips} clips · Voice: Learning</div>
+      <div class="hint" style="margin-top:8px">Short lines and fillers are left out. New meetings with Ingvar will bring more.</div>
+      <div style="margin-top:18px"><button class="btn primary" onclick="go('page')">Done</button></div></div>`;
+    return;
+  }
+  const c = queue[0];
+  body.innerHTML = `
+    <div class="s-body">
+      <span class="why-chip ${c.tier}">${c.isNew ? '<b>New</b> · ' : ''}${c.why} <span class="hint">· ${c.score}</span></span>
+      <div class="ctx"><b>${c.before[0]}:</b> ${c.before[1]}</div>
+      <div class="line">“${c.text}”</div>
+      <div class="ctx"><b>${c.after[0]}:</b> ${c.after[1]}</div>
+      <div class="wave" id="wave">${Array.from({length: 64}, (_, i) => `<i style="height:${18 + Math.abs(Math.sin(i * 1.7 + c.text.length)) * 80}%"></i>`).join('')}</div>
+      <div class="s-meta"><span>Check-in AI inititive · Dec 21 · ${c.dur}</span><span>·</span><span>playing automatically</span></div>
+    </div>
+    <div class="s-actions">
+      <button class="btn primary" data-a="yes"><kbd style="color:#fff;background:transparent;border-color:#ffffff66">Y</kbd> It's Ingvar</button>
+      <button class="btn" data-a="no"><kbd>N</kbd> Not Ingvar</button>
+      <button class="btn" data-a="other"><kbd>O</kbd> Someone else ▾</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" data-a="skip"><kbd>S</kbd> Skip</button>
+    </div>`;
+  body.querySelectorAll('[data-a]').forEach(b => b.onclick = (e) => act(b.dataset.a, e));
+  playWave();
+}
+let waveTimer;
+function playWave() {
+  clearInterval(waveTimer);
+  const bars = [...document.querySelectorAll('#wave i')];
+  let i = 0;
+  waveTimer = setInterval(() => { if (i >= bars.length) return clearInterval(waveTimer); bars[i++].classList.add('played'); }, 60);
+}
+function toast(msg) {
+  const t = el('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function delta(msg) { const d = el('delta'); d.textContent = msg; }
+function act(a, e) {
+  if (!queue.length) return;
+  if (a === 'other') {
+    const p = el('picker'); const r = e.target.closest('button').getBoundingClientRect(); const s = el('sess').getBoundingClientRect();
+    p.style.left = (r.left - s.left) + 'px'; p.style.top = (r.bottom - s.top + 4) + 'px'; p.style.display = 'block';
+    return;
+  }
+  const c = queue.shift();
+  history.push({ c, a, clips, right, left });
+  if (a === 'skip') { queue.push(c); delta(''); render(); return; }
+  answered++; left--;
+  if (a === 'yes') {
+    clips++; right++;
+    delta(`Voice: ${clips - 1} → ${clips} clips`);
+    if (answered === 1) { queue.unshift(...fresh); left += 2; setTimeout(() => toast('2 new lines now sound like Ingvar, moved to the front'), 250); }
+  } else if (a === 'no') {
+    delta('Noted: not Ingvar. Similar lines moved down.');
+  }
+  render();
+}
+el('picker').querySelectorAll('button').forEach(b => b.onclick = () => {
+  el('picker').style.display = 'none';
+  const c = queue.shift(); history.push({ c, a: 'other', clips, right, left });
+  answered++; left--;
+  delta(`Saved as a clip for ${b.dataset.pick === 'new' ? 'someone new' : b.dataset.pick}`);
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  if (!el('session').classList.contains('on')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'y') act('yes'); else if (k === 'n') act('no'); else if (k === 's') act('skip');
+  else if (k === 'o') { const b = document.querySelector('[data-a="other"]'); if (b) b.click(); }
+  else if (k === ' ') { e.preventDefault(); document.querySelectorAll('#wave i').forEach(i => i.classList.remove('played')); playWave(); }
+  else if (k === 'escape') { if (el('picker').style.display === 'block') el('picker').style.display = 'none'; else go('page'); }
+  else if (k === 'arrowleft' && history.length) {
+    const h = history.pop(); queue.unshift(h.c); if (h.a !== 'skip') answered--;
+    clips = h.clips; right = h.right; left = h.left; delta('Undid the last answer'); render();
+  }
+});
+</script>
+</body>
+</html>
