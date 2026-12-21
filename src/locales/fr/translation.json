@@ -4892,7 +4892,16 @@
       "move_other": "Déplacer {{count}} vers {{name}}",
       "moveLocked": "Vérifiez d'abord quelques-unes de ces lignes",
       "empty": "Aucune autre voix dans les lignes nommées {{name}}.",
-      "findOtherVoices": "Trouver d'autres voix dans ce groupe"
+      "findOtherVoices": "Trouver d'autres voix dans ce groupe",
+      "reviewCount_one": "Vérifier {{count}}",
+      "reviewCount_other": "Vérifier {{count}}",
+      "reviewNone": "Aucune de ces lignes n'attend de vérification.",
+      "moveOther_one": "Attribuer la {{count}} restante à {{name}}",
+      "moveOther_other": "Attribuer les {{count}} restantes à {{name}}",
+      "moved_one": "{{count}} ligne attribuée à {{name}}",
+      "moved_other": "{{count}} lignes attribuées à {{name}}",
+      "undoMove": "Annuler",
+      "undoFailed": "Impossible de rétablir les lignes."
     },
     "row": {
       "yourVoice": "Votre voix",
@@ -5021,7 +5030,9 @@
       "keys": {
         "replay": "réécouter",
         "undo": "annuler la dernière réponse",
-        "close": "fermer"
+        "close": "fermer",
+        "space": "Espace",
+        "esc": "Échap"
       },
       "errors": {
         "undo": "Impossible d'annuler cette réponse."
@@ -5037,7 +5048,8 @@
         "hintSelf": "Les lignes courtes et les mots de remplissage sont exclus. De nouvelles réunions en apporteront d'autres.",
         "close": "Terminé"
       },
-      "unverified": "Non vérifié"
+      "unverified": "Non vérifié",
+      "loadingNext": "Chargement de l'extrait suivant…"
     }
   }
 }

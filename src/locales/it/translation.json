@@ -4892,7 +4892,16 @@
       "move_other": "Sposta {{count}} a {{name}}",
       "moveLocked": "Prima controlla alcune di queste righe",
       "empty": "Nessun'altra voce nelle righe col nome {{name}}.",
-      "findOtherVoices": "Trova altre voci in questo gruppo"
+      "findOtherVoices": "Trova altre voci in questo gruppo",
+      "reviewCount_one": "Verifica {{count}}",
+      "reviewCount_other": "Verifica {{count}}",
+      "reviewNone": "Nessuna di queste righe è in attesa di verifica.",
+      "moveOther_one": "Sposta la {{count}} rimanente a {{name}}",
+      "moveOther_other": "Sposta le {{count}} rimanenti a {{name}}",
+      "moved_one": "{{count}} riga spostata a {{name}}",
+      "moved_other": "{{count}} righe spostate a {{name}}",
+      "undoMove": "Annulla",
+      "undoFailed": "Impossibile riportare indietro le righe."
     },
     "row": {
       "yourVoice": "La tua voce",
@@ -5021,7 +5030,9 @@
       "keys": {
         "replay": "riascolta",
         "undo": "annulla l'ultima risposta",
-        "close": "chiudi"
+        "close": "chiudi",
+        "space": "Spazio",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "Impossibile annullare questa risposta."
@@ -5037,7 +5048,8 @@
         "hintSelf": "Le righe brevi e i riempitivi sono esclusi. Nuove riunioni ne porteranno altre.",
         "close": "Fatto"
       },
-      "unverified": "Non verificata"
+      "unverified": "Non verificata",
+      "loadingNext": "Caricamento del prossimo clip…"
     }
   }
 }

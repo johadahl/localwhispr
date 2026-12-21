@@ -184,6 +184,38 @@ test("suggestions come three at a time with a way to see more", async () => {
   assert.ok(html.includes("might be Tomas"));
 });
 
+test("the to-review badge counts what the sidebar counts", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const html = renderStatic(PersonDetail, {
+    person: detail({
+      suggestions: [1, 2, 3, 4, 5].map((i) => suggestion(i, { useful: i <= 3 })),
+      suggestionCount: 3,
+    }),
+    people: [summary()],
+    onAnswer: async () => {},
+    onRemoveClip: () => {},
+    onDelete: () => {},
+    onMerge: () => {},
+    onOpenNote: () => {},
+  });
+  assert.ok(html.includes("3 to review"));
+  assert.ok(!html.includes("5 to review"));
+});
+
+test("a clip card plays its clip, a line card its line", async () => {
+  const { cardAudioSource } = await import("../../src/hooks/useLineAudio.ts");
+  assert.equal(
+    cardAudioSource({ kind: "clip", clipId: 12, noteId: 4, line: line(5, "x") }).key,
+    "clip|12"
+  );
+  assert.equal(
+    cardAudioSource({ kind: "line", noteId: 4, line: { ...line(5, "x"), recordingId: "rec1" } })
+      .key,
+    "4|system|5|rec1"
+  );
+});
+
 test("someone with no voice is offered unnamed speakers from their meetings", async () => {
   await ensureI18n();
   const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
@@ -315,6 +347,37 @@ test("the voice card shows progress toward Voice known and a Train button", asyn
     person: detail({ ...learning, suggestions: [suggestion(1, { useful: false })] }),
   });
   assert.ok(/\sdisabled=""/.test(trainButton(fillersOnly)), "fillers alone leave it disabled");
+});
+
+test("the right bar counts against every reviewed line once there are more than 10", async () => {
+  const { rightPart } = await import("../../src/components/people/voiceProgress.ts");
+  assert.deepEqual(rightPart({ right: 7, lines: 8 }), { value: 7, target: 10, fraction: 0.7 });
+  assert.deepEqual(rightPart({ right: 12, lines: 20 }), { value: 12, target: 20, fraction: 0.6 });
+  assert.deepEqual(rightPart(null), { value: 0, target: 10, fraction: 0 });
+});
+
+test("the progress bars are labelled progressbars", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const html = renderStatic(PersonDetail, {
+    people: [summary()],
+    onAnswer: async () => {},
+    onRemoveClip: () => {},
+    onDelete: () => {},
+    onMerge: () => {},
+    onOpenNote: () => {},
+    person: detail({
+      clipCount: 7,
+      clipMeetings: 1,
+      review: { right: 12, wrong: 8, lines: 20, meetings: 2, score: 0.6 },
+    }),
+  });
+  assert.ok(html.includes("12 of 20"));
+  const bars = html.match(/<div[^>]*role="progressbar"[^>]*>/g) ?? [];
+  assert.equal(bars.length, 2);
+  assert.ok(bars[0].includes('aria-valuenow="12"') && bars[0].includes('aria-valuemax="20"'));
+  assert.ok(bars[0].includes('aria-label="Reviewed lines right"'));
+  assert.ok(bars[1].includes('aria-valuenow="1"') && bars[1].includes('aria-valuemax="3"'));
 });
 
 test("the voice targets mirror the rule main applies", async () => {

@@ -5055,7 +5055,28 @@
       "move_other": "نقل إلى {{name}}: {{count}}",
       "moveLocked": "راجع بعض هذه الأسطر أولًا",
       "empty": "لا توجد أصوات أخرى في الأسطر باسم {{name}}.",
-      "findOtherVoices": "البحث عن أصوات أخرى في هذه المجموعة"
+      "findOtherVoices": "البحث عن أصوات أخرى في هذه المجموعة",
+      "reviewCount_zero": "مراجعة {{count}}",
+      "reviewCount_one": "مراجعة {{count}}",
+      "reviewCount_two": "مراجعة {{count}}",
+      "reviewCount_few": "مراجعة {{count}}",
+      "reviewCount_many": "مراجعة {{count}}",
+      "reviewCount_other": "مراجعة {{count}}",
+      "reviewNone": "لا يوجد سطر من هذه الأسطر بانتظار المراجعة.",
+      "moveOther_zero": "نقل الأسطر الـ {{count}} الأخرى إلى {{name}}",
+      "moveOther_one": "نقل الأسطر الـ {{count}} الأخرى إلى {{name}}",
+      "moveOther_two": "نقل الأسطر الـ {{count}} الأخرى إلى {{name}}",
+      "moveOther_few": "نقل الأسطر الـ {{count}} الأخرى إلى {{name}}",
+      "moveOther_many": "نقل الـ {{count}} سطرًا الأخرى إلى {{name}}",
+      "moveOther_other": "نقل الـ {{count}} سطر الأخرى إلى {{name}}",
+      "moved_zero": "نُقل {{count}} سطر إلى {{name}}",
+      "moved_one": "نُقل {{count}} سطر إلى {{name}}",
+      "moved_two": "نُقل {{count}} سطر إلى {{name}}",
+      "moved_few": "نُقلت {{count}} أسطر إلى {{name}}",
+      "moved_many": "نُقل {{count}} سطرًا إلى {{name}}",
+      "moved_other": "نُقل {{count}} سطر إلى {{name}}",
+      "undoMove": "تراجع",
+      "undoFailed": "تعذّر إرجاع الأسطر."
     },
     "row": {
       "yourVoice": "صوتك",
@@ -5216,7 +5237,9 @@
       "keys": {
         "replay": "إعادة التشغيل",
         "undo": "التراجع عن آخر إجابة",
-        "close": "إغلاق"
+        "close": "إغلاق",
+        "space": "مسافة",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "تعذّر التراجع عن هذه الإجابة."
@@ -5240,7 +5263,8 @@
         "hintSelf": "تُستبعد الأسطر القصيرة وكلمات الحشو. ستأتي الاجتماعات الجديدة بالمزيد.",
         "close": "تم"
       },
-      "unverified": "غير مؤكد"
+      "unverified": "غير مؤكد",
+      "loadingNext": "جارٍ تحميل المقطع التالي…"
     }
   }
 }

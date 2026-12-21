@@ -14,12 +14,14 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { GroupVoicesFlow, type GroupTarget } from "./GroupVoicesDialog";
+import { MovedNotice } from "./MovedNotice";
+import { bucketFor, loadGroup, useLineMove } from "./groupMove";
 import { SuggestedClips } from "./SuggestedClips";
 import { ProgressBar, TrainingSession } from "./TrainingSession";
 import { VoiceClipList } from "./VoiceClipList";
 import { daysUntil, formatDay, voiceStateLabel } from "./peopleFormat";
 import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
-import { CONFIDENT_MIN_LINES, CONFIDENT_MIN_MEETINGS, progressPart } from "./voiceProgress";
+import { CONFIDENT_MIN_MEETINGS, progressPart, rightPart } from "./voiceProgress";
 import type {
   AnswerResult,
   GroupMismatch,
@@ -56,6 +58,16 @@ export function PersonDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [training, setTraining] = useState(false);
   const [group, setGroup] = useState<GroupTarget | null>(null);
+  const { moving, moved, error: moveError, move, undo } = useLineMove();
+  const youLabel = t("notes.speaker.you");
+  const moveMismatch = async (mismatch: GroupMismatch) => {
+    if (moving) return;
+    const found = await loadGroup(mismatch.noteId, mismatch.namedName);
+    const bucket = found ? bucketFor(found, mismatch.soundsLike) : null;
+    if (!bucket?.canMove || !bucket.voice) return;
+    const name = isYouSpeakerName(bucket.voice.name, youLabel) ? youLabel : bucket.voice.name;
+    await move(mismatch.noteId, bucket, name);
+  };
   const displayName = person.isSelf ? t("notes.speaker.you") : person.name;
   const subtitle = [
     person.email,
@@ -135,10 +147,13 @@ export function PersonDetail({
       </div>
 
       <div className="flex flex-col gap-3">
+        <MovedNotice moved={moved} error={moveError} busy={moving} onUndo={() => void undo()} />
         {person.groupMismatches.map((mismatch) => (
           <MismatchBanner
             key={`${mismatch.noteId}|${mismatch.namedName}|${mismatch.soundsLike.profileId ?? mismatch.soundsLike.name}`}
             mismatch={mismatch}
+            moving={moving}
+            onMove={() => void moveMismatch(mismatch)}
             onReview={() =>
               setGroup({
                 noteId: mismatch.noteId,
@@ -188,7 +203,17 @@ export function PersonDetail({
   );
 }
 
-function MismatchBanner({ mismatch, onReview }: { mismatch: GroupMismatch; onReview: () => void }) {
+function MismatchBanner({
+  mismatch,
+  moving,
+  onMove,
+  onReview,
+}: {
+  mismatch: GroupMismatch;
+  moving: boolean;
+  onMove: () => void;
+  onReview: () => void;
+}) {
   const { t } = useTranslation();
   const youLabel = t("notes.speaker.you");
   const label = (name: string) => (isYouSpeakerName(name, youLabel) ? youLabel : name);
@@ -213,6 +238,21 @@ function MismatchBanner({ mismatch, onReview }: { mismatch: GroupMismatch; onRev
       >
         {t("people.groups.reviewThem")}
       </button>
+      {mismatch.canMove && mismatch.moveCount > 0 && (
+        <button
+          type="button"
+          disabled={moving}
+          onClick={onMove}
+          className="shrink-0 rounded-md bg-brand-solid px-3 py-1.5 text-xs font-medium text-on-solid hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <span dir="auto">
+            {t("people.groups.moveOther", {
+              count: mismatch.moveCount,
+              name: label(mismatch.soundsLike.name),
+            })}
+          </span>
+        </button>
+      )}
     </section>
   );
 }
@@ -221,7 +261,7 @@ function VoiceCard({ person, onTrain }: { person: PersonDetailData; onTrain: () 
   const { t } = useTranslation();
   const state = person.state;
   const canTrain = person.suggestions.some((card) => card.useful);
-  const right = progressPart(person.review?.right ?? 0, CONFIDENT_MIN_LINES);
+  const right = rightPart(person.review);
   const meetings = progressPart(person.clipMeetings, CONFIDENT_MIN_MEETINGS);
   const missingMeetings = CONFIDENT_MIN_MEETINGS - person.clipMeetings;
 
@@ -268,12 +308,12 @@ function VoiceCard({ person, onTrain }: { person: PersonDetailData; onTrain: () 
             <ProgressBar
               label={t("people.training.progress.right")}
               value={t("people.training.progress.value", right)}
-              fraction={right.fraction}
+              part={right}
             />
             <ProgressBar
               label={t("people.training.progress.meetings")}
               value={t("people.training.progress.value", meetings)}
-              fraction={meetings.fraction}
+              part={meetings}
             />
           </div>
         </>

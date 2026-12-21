@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { VoiceLine } from "../types/people";
+import type { QueueCard, VoiceLine } from "../types/people";
 
 export type LineAudioStatus = "loading" | "ready" | "playing" | "unavailable";
 
@@ -35,6 +35,15 @@ export function clipAudioSource(clipId: number): LineAudioSource {
       return result?.success ? result : null;
     },
   };
+}
+
+export function cardAudioSource(
+  card: Pick<QueueCard, "kind" | "noteId" | "line"> & { clipId?: number }
+): LineAudioSource | null {
+  if (card.kind === "clip" && Number.isInteger(card.clipId)) {
+    return clipAudioSource(card.clipId as number);
+  }
+  return lineAudioSource(card.noteId ?? undefined, card.line as VoiceLine, null);
 }
 
 export function useLineAudio(

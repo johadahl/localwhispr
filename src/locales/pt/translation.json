@@ -4892,7 +4892,16 @@
       "move_other": "Mover {{count}} para {{name}}",
       "moveLocked": "Revise algumas destas linhas primeiro",
       "empty": "Nenhuma outra voz nas linhas com o nome {{name}}.",
-      "findOtherVoices": "Encontrar outras vozes neste grupo"
+      "findOtherVoices": "Encontrar outras vozes neste grupo",
+      "reviewCount_one": "Rever {{count}}",
+      "reviewCount_other": "Rever {{count}}",
+      "reviewNone": "Nenhuma destas linhas aguarda revisão.",
+      "moveOther_one": "Mover a {{count}} restante para {{name}}",
+      "moveOther_other": "Mover as {{count}} restantes para {{name}}",
+      "moved_one": "{{count}} linha movida para {{name}}",
+      "moved_other": "{{count}} linhas movidas para {{name}}",
+      "undoMove": "Desfazer",
+      "undoFailed": "Não foi possível devolver as linhas."
     },
     "row": {
       "yourVoice": "Sua voz",
@@ -5021,7 +5030,9 @@
       "keys": {
         "replay": "ouvir de novo",
         "undo": "desfazer a última resposta",
-        "close": "fechar"
+        "close": "fechar",
+        "space": "Espaço",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "Não foi possível desfazer essa resposta."
@@ -5037,7 +5048,8 @@
         "hintSelf": "Linhas curtas e palavras de preenchimento ficam de fora. Novas reuniões trarão mais.",
         "close": "Concluído"
       },
-      "unverified": "Não verificado"
+      "unverified": "Não verificado",
+      "loadingNext": "A carregar o próximo clipe…"
     }
   }
 }

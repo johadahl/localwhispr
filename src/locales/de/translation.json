@@ -4879,7 +4879,16 @@
       "move_other": "{{count}} zu {{name}} verschieben",
       "moveLocked": "Prüfe zuerst einige dieser Zeilen",
       "empty": "Keine anderen Stimmen in den Zeilen mit dem Namen {{name}}.",
-      "findOtherVoices": "Andere Stimmen in dieser Gruppe finden"
+      "findOtherVoices": "Andere Stimmen in dieser Gruppe finden",
+      "reviewCount_one": "{{count}} prüfen",
+      "reviewCount_other": "{{count}} prüfen",
+      "reviewNone": "Keine dieser Zeilen wartet auf eine Prüfung.",
+      "moveOther_one": "Restliche {{count}} {{name}} zuordnen",
+      "moveOther_other": "Restliche {{count}} {{name}} zuordnen",
+      "moved_one": "{{count}} Zeile {{name}} zugeordnet",
+      "moved_other": "{{count}} Zeilen {{name}} zugeordnet",
+      "undoMove": "Rückgängig",
+      "undoFailed": "Die Zeilen konnten nicht zurückverschoben werden."
     },
     "row": {
       "yourVoice": "Deine Stimme",
@@ -5000,7 +5009,9 @@
       "keys": {
         "replay": "erneut abspielen",
         "undo": "letzte Antwort rückgängig machen",
-        "close": "schließen"
+        "close": "schließen",
+        "space": "Leertaste",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "Diese Antwort konnte nicht rückgängig gemacht werden."
@@ -5016,7 +5027,8 @@
         "hintSelf": "Kurze Zeilen und Füllwörter werden ausgelassen. Neue Meetings bringen mehr.",
         "close": "Fertig"
       },
-      "unverified": "Nicht bestätigt"
+      "unverified": "Nicht bestätigt",
+      "loadingNext": "Nächster Clip wird geladen…"
     }
   }
 }

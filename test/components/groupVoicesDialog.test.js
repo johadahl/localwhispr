@@ -104,7 +104,7 @@ const PEOPLE = [
   { key: "self", profileId: null, name: "You", email: null, isSelf: true },
 ];
 const reviewButtons = () =>
-  [...doc().querySelectorAll("button")].filter((el) => el.textContent.trim() === "Review");
+  [...doc().querySelectorAll("button")].filter((el) => /^Review \d+$/.test(el.textContent.trim()));
 
 const card = (key, text) => ({
   id: `line:${key}`,
@@ -130,7 +130,9 @@ const card = (key, text) => ({
   voiceGuess: { key: "p:1", profileId: 1, name: "Ingvar", score: 0.7 },
 });
 
-const group = (canMove) => ({
+const samples = (...keys) => keys.map((lineKey) => ({ lineKey, recordingId: "rec1" }));
+
+const group = (canMove, { notSureReviewable = 1, ingvarReviewKey = "p:1" } = {}) => ({
   noteId: 4,
   named: { name: "Charlotta", profileId: 2 },
   total: 50,
@@ -139,32 +141,38 @@ const group = (canMove) => ({
     {
       voice: CHARLOTTA,
       lineKeys: ["system|1|a", "system|2|b"],
-      samples: ["system|1|a", "system|2|b"],
+      samples: samples("system|1|a", "system|2|b"),
       yes: 0,
       no: 0,
       canMove: false,
+      reviewKey: "p:2",
+      reviewable: 2,
     },
     {
       voice: INGVAR,
       lineKeys: ["system|3|c", "system|4|d", "system|5|e"],
-      samples: ["system|3|c", "system|4|d"],
+      samples: samples("system|3|c", "system|4|d"),
       yes: canMove ? 3 : 1,
       no: 0,
       canMove,
+      reviewKey: ingvarReviewKey,
+      reviewable: ingvarReviewKey ? 3 : 0,
     },
     {
       voice: null,
       lineKeys: ["system|6|f"],
-      samples: ["system|6|f"],
+      samples: samples("system|6|f"),
       yes: 0,
       no: 0,
       canMove: false,
+      reviewKey: "p:2",
+      reviewable: notSureReviewable,
     },
   ],
 });
 
 function installApi(api = {}) {
-  const calls = { group: [], move: [], get: [] };
+  const calls = { group: [], move: [], get: [], undo: [] };
   const changed = new Set();
   happyWindow.electronAPI = {
     peopleGroupVoices: async (noteId, namedName) => {
@@ -173,7 +181,13 @@ function installApi(api = {}) {
     },
     peopleMoveLines: async (request) => {
       calls.move.push(request);
-      return api.move ? api.move(request) : { success: true, moved: request.lineKeys.length };
+      return api.move
+        ? api.move(request)
+        : { success: true, moved: request.lineKeys.length, undoId: "u1" };
+    },
+    peopleUndoAnswer: async (undoId) => {
+      calls.undo.push(undoId);
+      return api.undo ? api.undo(undoId) : { success: true };
     },
     peopleGet: async (key, options) => {
       calls.get.push(key);
@@ -233,6 +247,8 @@ test("the banner appears with a groupMismatch and opens the dialog", async (t) =
             namedName: "Charlotta",
             soundsLike: { name: "Ingvar", profileId: 1 },
             count: 38,
+            canMove: false,
+            moveCount: 38,
           },
         ],
       }),
@@ -247,6 +263,7 @@ test("the banner appears with a groupMismatch and opens the dialog", async (t) =
   assert.ok(
     doc().body.textContent.includes("38 lines named Charlotta in Check-in sound like Ingvar")
   );
+  assert.equal(button("Move the other"), undefined, "no move before the bucket can move");
   assert.equal(dialog(), null);
   await click(button("Review them"));
   await settle();
@@ -296,6 +313,106 @@ test("Move is disabled until canMove", async (t) => {
     },
   ]);
   assert.equal(next.group.length, 2, "the group reloads after the move");
+  assert.ok(dialogText().includes("Moved 3 lines to Ingvar"));
+  await click(button("Undo"));
+  await settle();
+  assert.deepEqual(next.undo, ["u1"]);
+  assert.ok(!dialogText().includes("Moved 3 lines to Ingvar"));
+  assert.equal(next.group.length, 3, "the group reloads after the undo");
+});
+
+test("Move and Review say why they are off", async (t) => {
+  installApi({
+    group: () => ({
+      success: true,
+      group: group(false, { notSureReviewable: 0, ingvarReviewKey: null }),
+    }),
+  });
+  await render(
+    t,
+    React.createElement(GroupVoicesDialog, {
+      noteId: 4,
+      namedName: "Charlotta",
+      open: true,
+      people: PEOPLE,
+      onClose: () => {},
+      onReview: () => {},
+    })
+  );
+  const move = button("Move 3 to Ingvar");
+  const reason = doc().getElementById(move.getAttribute("aria-describedby"));
+  assert.ok(reason, "the disabled Move points at its reason");
+  assert.equal(reason.textContent, "Review a few of these lines first");
+  const [ingvar, notSure] = reviewButtons();
+  assert.equal(ingvar.textContent.trim(), "Review 0");
+  assert.equal(ingvar.disabled, true);
+  assert.equal(notSure.textContent.trim(), "Review 0");
+  assert.equal(notSure.disabled, true);
+  assert.ok(doc().getElementById(notSure.getAttribute("aria-describedby")).textContent.length > 0);
+});
+
+test("the sample players play the sample's own recording", async (t) => {
+  installApi();
+  await render(
+    t,
+    React.createElement(GroupVoicesDialog, {
+      noteId: 4,
+      namedName: "Charlotta",
+      open: true,
+      people: PEOPLE,
+      onClose: () => {},
+      onReview: () => {},
+    })
+  );
+  const keys = [...doc().querySelectorAll("[data-player]")].map((el) =>
+    el.getAttribute("data-player")
+  );
+  assert.ok(keys.length > 0);
+  assert.ok(
+    keys.every((key) => key.endsWith("|rec1")),
+    keys.join(",")
+  );
+});
+
+test("the banner moves the rest once the bucket can move, with undo", async (t) => {
+  const calls = installApi({ group: () => ({ success: true, group: group(true) }) });
+  await render(
+    t,
+    React.createElement(PersonDetail, {
+      person: person({
+        groupMismatches: [
+          {
+            noteId: 4,
+            noteTitle: "Check-in",
+            namedName: "Charlotta",
+            soundsLike: { name: "Ingvar", profileId: 1 },
+            count: 3,
+            canMove: true,
+            moveCount: 3,
+          },
+        ],
+      }),
+      people: PEOPLE,
+      onAnswer: async () => {},
+      onRemoveClip: () => {},
+      onDelete: () => {},
+      onMerge: () => {},
+      onOpenNote: () => {},
+    })
+  );
+  await click(button("Move the other 3 to Ingvar"));
+  await settle();
+  assert.deepEqual(calls.move, [
+    {
+      noteId: 4,
+      lineKeys: ["system|3|c", "system|4|d", "system|5|e"],
+      to: { profileId: 1, name: "Ingvar", isSelf: false },
+    },
+  ]);
+  assert.ok(doc().body.textContent.includes("Moved 3 lines to Ingvar"));
+  await click(button("Undo"));
+  await settle();
+  assert.deepEqual(calls.undo, ["u1"]);
 });
 
 test("a refused move shows the error and reloads the group", async (t) => {
@@ -346,6 +463,8 @@ test("on Charlotta's page, Review on the Ingvar bucket opens Ingvar's session wi
             namedName: "Charlotta",
             soundsLike: { name: "Ingvar", profileId: 1 },
             count: 3,
+            canMove: false,
+            moveCount: 3,
           },
         ],
       }),
@@ -368,22 +487,22 @@ test("on Charlotta's page, Review on the Ingvar bucket opens Ingvar's session wi
   assert.ok(dialogText().includes("0 answered · 1 left"));
 });
 
-test("Review is off for a voice that isn't in the people list", async (t) => {
-  installApi();
+test("Review is off for a voice main found no person for", async (t) => {
+  installApi({ group: () => ({ success: true, group: group(false, { ingvarReviewKey: null }) }) });
   await render(
     t,
     React.createElement(GroupVoicesDialog, {
       noteId: 4,
       namedName: "Charlotta",
       open: true,
-      people: PEOPLE.filter((entry) => entry.key !== "p:1"),
+      people: PEOPLE,
       onClose: () => {},
       onReview: () => {},
     })
   );
   const [ingvar, notSure] = reviewButtons();
   assert.equal(ingvar.disabled, true);
-  assert.equal(notSure.disabled, false, "Not sure reviews the named person, who is listed");
+  assert.equal(notSure.disabled, false, "Not sure reviews the named person");
 });
 
 test("the summary counts the lines named and the ones the user has heard", async (t) => {

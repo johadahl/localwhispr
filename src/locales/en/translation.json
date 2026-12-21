@@ -4879,7 +4879,16 @@
       "move_other": "Move {{count}} to {{name}}",
       "moveLocked": "Review a few of these lines first",
       "empty": "No other voices found in the lines named {{name}}.",
-      "findOtherVoices": "Find other voices in this group"
+      "findOtherVoices": "Find other voices in this group",
+      "reviewCount_one": "Review {{count}}",
+      "reviewCount_other": "Review {{count}}",
+      "reviewNone": "None of these lines are waiting for review.",
+      "moveOther_one": "Move the other {{count}} to {{name}}",
+      "moveOther_other": "Move the other {{count}} to {{name}}",
+      "moved_one": "Moved {{count}} line to {{name}}",
+      "moved_other": "Moved {{count}} lines to {{name}}",
+      "undoMove": "Undo",
+      "undoFailed": "Couldn't move the lines back."
     },
     "row": {
       "yourVoice": "Your voice",
@@ -5000,7 +5009,9 @@
       "keys": {
         "replay": "play again",
         "undo": "undo last answer",
-        "close": "close"
+        "close": "close",
+        "space": "Space",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "Couldn't undo that answer."
@@ -5016,7 +5027,8 @@
         "hintSelf": "Short lines and fillers are left out. New meetings will bring more.",
         "close": "Done"
       },
-      "unverified": "Unverified"
+      "unverified": "Unverified",
+      "loadingNext": "Loading the next clip…"
     }
   }
 }

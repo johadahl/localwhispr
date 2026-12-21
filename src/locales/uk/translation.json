@@ -4955,7 +4955,22 @@
       "move_other": "Перенести до {{name}}: {{count}}",
       "moveLocked": "Спершу перевірте кілька з цих реплік",
       "empty": "Інших голосів серед реплік з підписом {{name}} немає.",
-      "findOtherVoices": "Знайти інші голоси в цій групі"
+      "findOtherVoices": "Знайти інші голоси в цій групі",
+      "reviewCount_one": "Перевірити {{count}}",
+      "reviewCount_few": "Перевірити {{count}}",
+      "reviewCount_many": "Перевірити {{count}}",
+      "reviewCount_other": "Перевірити {{count}}",
+      "reviewNone": "Жодна з цих реплік не чекає на перевірку.",
+      "moveOther_one": "Віднести решту {{count}} до {{name}}",
+      "moveOther_few": "Віднести решту {{count}} до {{name}}",
+      "moveOther_many": "Віднести решту {{count}} до {{name}}",
+      "moveOther_other": "Віднести решту {{count}} до {{name}}",
+      "moved_one": "{{count}} репліку віднесено до {{name}}",
+      "moved_few": "{{count}} репліки віднесено до {{name}}",
+      "moved_many": "{{count}} реплік віднесено до {{name}}",
+      "moved_other": "{{count}} репліки віднесено до {{name}}",
+      "undoMove": "Скасувати",
+      "undoFailed": "Не вдалося повернути репліки."
     },
     "row": {
       "yourVoice": "Ваш голос",
@@ -5096,7 +5111,9 @@
       "keys": {
         "replay": "прослухати ще раз",
         "undo": "скасувати останню відповідь",
-        "close": "закрити"
+        "close": "закрити",
+        "space": "Пробіл",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "Не вдалося скасувати цю відповідь."
@@ -5116,7 +5133,8 @@
         "hintSelf": "Короткі репліки та слова-паразити не враховуються. Нові зустрічі додадуть ще.",
         "close": "Готово"
       },
-      "unverified": "Не перевірено"
+      "unverified": "Не перевірено",
+      "loadingNext": "Завантаження наступного фрагмента…"
     }
   }
 }

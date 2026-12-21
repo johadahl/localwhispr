@@ -193,6 +193,7 @@ async function mount(t, { start, api = {}, props = {} }) {
       changed.add(callback);
       return () => changed.delete(callback);
     },
+    ...api.extra,
   };
   const container = doc().createElement("div");
   doc().body.appendChild(container);
@@ -541,4 +542,105 @@ test("an undone card can be shown and answered again", async (t) => {
     calls.answer.map((request) => request.suggestion.id),
     ["line:a", "line:a"]
   );
+});
+
+test("after an answer the session waits for the fresh queue before showing or playing", async (t) => {
+  const pending = deferred();
+  const calls = await mount(t, {
+    start: person([card("a"), card("b")]),
+    api: {
+      answer: () => ({ success: true, undoId: "u1" }),
+      get: () => pending.promise,
+    },
+  });
+  await press("1");
+  await settle();
+  assert.equal(doc().querySelector("[data-player]"), null, "no clip plays from the old queue");
+  assert.ok(!dialogText().includes("Line b"));
+  await press(" ");
+  await press("1");
+  assert.equal(calls.answer.length, 1);
+  pending.resolve({ success: true, person: person([card("c")]) });
+  await settle();
+  assert.ok(dialogText().includes("Line c"));
+  assert.equal(doc().querySelector("[data-player]").getAttribute("data-replay"), "0");
+});
+
+test("Space on a focused button is left to the button", async (t) => {
+  await mount(t, { start: person([card("a")]) });
+  await act(() => button("Skip").focus());
+  await press(" ");
+  assert.equal(doc().querySelector("[data-player]").getAttribute("data-replay"), "0");
+});
+
+test("the key hints are translated", async (t) => {
+  await mount(t, { start: person([card("a")]) });
+  const hints = [...doc().querySelectorAll("kbd")].map((el) => el.textContent);
+  assert.ok(hints.includes("Space"));
+  assert.ok(hints.includes("Esc"));
+  const translation = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "../../src/locales/de/translation.json"), "utf8")
+  );
+  assert.equal(translation.people.training.keys.space, "Leertaste");
+});
+
+test("a review of a movable bucket offers the move at its end, with undo", async (t) => {
+  const moved = [];
+  const undone = [];
+  const ingvar = { key: "p:1", profileId: 1, name: "Ingvar" };
+  await mount(t, {
+    start: person([card("z")]),
+    props: {
+      lineKeys: ["system|a"],
+      moveOffer: { noteId: 4, namedName: "Charlotta", voice: ingvar },
+    },
+    api: {
+      undo: (undoId) => {
+        undone.push(undoId);
+        return { success: true };
+      },
+      extra: {
+        peopleGroupVoices: async () => ({
+          success: true,
+          group: {
+            noteId: 4,
+            named: { name: "Charlotta", profileId: 2 },
+            total: 10,
+            heard: 3,
+            buckets: [
+              {
+                voice: ingvar,
+                lineKeys: ["system|x", "system|y"],
+                samples: [],
+                yes: 3,
+                no: 0,
+                canMove: true,
+                reviewKey: "p:1",
+                reviewable: 0,
+              },
+            ],
+          },
+        }),
+        peopleMoveLines: async (request) => {
+          moved.push(request);
+          return { success: true, moved: 2, undoId: "m1" };
+        },
+      },
+    },
+  });
+  await settle();
+  assert.ok(dialogText().includes("Nothing more worth reviewing for Ingvar right now"));
+  await click(button("Move the other 2 to Ingvar"));
+  await settle();
+  assert.deepEqual(moved, [
+    {
+      noteId: 4,
+      lineKeys: ["system|x", "system|y"],
+      to: { profileId: 1, name: "Ingvar", isSelf: false },
+    },
+  ]);
+  assert.ok(dialogText().includes("Moved 2 lines to Ingvar"));
+  await click(button("Undo"));
+  await settle();
+  assert.deepEqual(undone, ["m1"]);
 });

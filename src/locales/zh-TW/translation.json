@@ -4879,7 +4879,16 @@
       "move_other": "將 {{count}} 行移給 {{name}}",
       "moveLocked": "請先檢查其中幾行",
       "empty": "標為 {{name}} 的行中沒有找到其他聲音。",
-      "findOtherVoices": "尋找此群組中的其他聲音"
+      "findOtherVoices": "尋找此群組中的其他聲音",
+      "reviewCount_one": "檢查 {{count}} 條",
+      "reviewCount_other": "檢查 {{count}} 條",
+      "reviewNone": "這些行都不需要檢查。",
+      "moveOther_one": "將其餘 {{count}} 條移給 {{name}}",
+      "moveOther_other": "將其餘 {{count}} 條移給 {{name}}",
+      "moved_one": "已將 {{count}} 行移給 {{name}}",
+      "moved_other": "已將 {{count}} 行移給 {{name}}",
+      "undoMove": "復原",
+      "undoFailed": "無法將這些行移回。"
     },
     "row": {
       "yourVoice": "你的聲音",
@@ -5000,7 +5009,9 @@
       "keys": {
         "replay": "重新播放",
         "undo": "復原上一個回答",
-        "close": "關閉"
+        "close": "關閉",
+        "space": "空白鍵",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "無法復原該回答。"
@@ -5016,7 +5027,8 @@
         "hintSelf": "短句和語助詞不會列出。新的會議會帶來更多。",
         "close": "完成"
       },
-      "unverified": "未驗證"
+      "unverified": "未驗證",
+      "loadingNext": "正在載入下一個片段…"
     }
   }
 }

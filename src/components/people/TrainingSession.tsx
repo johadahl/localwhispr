@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronDown, UserXmark } from "../icons";
+import { CheckCircle2, ChevronDown, Loader2, UserXmark } from "../icons";
 import { cn } from "../lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import PersonAvatar from "../ui/PersonAvatar";
 import { SpeakerPicker } from "../notes/MeetingSpeakerControls";
 import { VoicePlayer } from "./VoicePlayer";
+import { MovedNotice } from "./MovedNotice";
+import { bucketFor, loadGroup, useLineMove } from "./groupMove";
 import {
   alternativeAnswer,
   cardReason,
@@ -17,13 +19,15 @@ import {
   speakerPickerChoices,
   voiceStateLabel,
 } from "./peopleFormat";
-import { CONFIDENT_MIN_LINES, CONFIDENT_MIN_MEETINGS, progressPart } from "./voiceProgress";
-import { clipAudioSource, formatClock, lineAudioSource } from "../../hooks/useLineAudio";
+import { CONFIDENT_MIN_MEETINGS, progressPart, rightPart } from "./voiceProgress";
+import { cardAudioSource, formatClock } from "../../hooks/useLineAudio";
 import type {
   AnswerResult,
+  GroupVoicesBucket,
   PersonDetail,
   PersonSummary,
   QueueCard,
+  VoicePick,
   VoiceSuggestionAnswer,
 } from "../../types/people";
 
@@ -37,6 +41,13 @@ export interface TrainingSessionProps {
   onClose: () => void;
   onOpenGroup: (noteId: number, namedName: string) => void;
   lineKeys?: string[];
+  moveOffer?: MoveOffer | null;
+}
+
+export interface MoveOffer {
+  noteId: number;
+  namedName: string;
+  voice: VoicePick;
 }
 
 interface SessionDelta {
@@ -109,6 +120,10 @@ function sessionCards(
   );
 }
 
+function isButton(target: EventTarget | null) {
+  return target instanceof HTMLElement && target.closest("button") != null;
+}
+
 function isTyping(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   return (
@@ -129,6 +144,7 @@ function SessionBody({
   onClose,
   onOpenGroup,
   lineKeys,
+  moveOffer = null,
 }: Omit<TrainingSessionProps, "open">) {
   const { t, i18n } = useTranslation();
   const youLabel = t("notes.speaker.you");
@@ -147,6 +163,7 @@ function SessionBody({
   const [error, setError] = useState<string | null>(null);
   const [replaySignal, setReplaySignal] = useState(0);
   const [answeredIds, setAnsweredIds] = useState<ReadonlySet<string>>(NO_IDS);
+  const [refreshing, setRefreshing] = useState(false);
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const keyRef = useRef(initial.key);
@@ -286,6 +303,7 @@ function SessionBody({
         setSkipped(skippedRef.current);
         setAnsweredId(shown.id, true);
         show(before, null);
+        setRefreshing(true);
         if (value === "yes" && before.profileId == null && result.profileId != null) {
           keyRef.current = `p:${result.profileId}`;
         }
@@ -294,6 +312,7 @@ function SessionBody({
       }
       const after = await load(null);
       if (!mountedRef.current) return;
+      setRefreshing(false);
       if (after && result.success) setDelta(sessionDelta(before, after));
       if (result.success && result.openGroup) {
         onOpenGroupRef.current(result.openGroup.noteId, result.openGroup.namedName);
@@ -354,8 +373,9 @@ function SessionBody({
       return;
     }
     if (key === " ") {
+      if (isButton(event.target)) return;
       event.preventDefault();
-      setReplaySignal((value) => value + 1);
+      if (!refreshing) setReplaySignal((value) => value + 1);
       return;
     }
     if (key === "ArrowLeft") {
@@ -364,7 +384,7 @@ function SessionBody({
       if (!event.repeat) undo();
       return;
     }
-    if (event.repeat || !shownRef.current) return;
+    if (event.repeat || !shownRef.current || refreshing) return;
     if (key === "1" || key === "y") answer("yes");
     else if (key === "2") answer("alternative");
     else if (key === "3" || key === "o") {
@@ -376,10 +396,12 @@ function SessionBody({
   };
 
   const handleKeyUp = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === " " && !isTyping(event.target)) event.preventDefault();
+    if (event.key === " " && !isTyping(event.target) && !isButton(event.target)) {
+      event.preventDefault();
+    }
   };
 
-  const right = progressPart(current.review?.right ?? 0, CONFIDENT_MIN_LINES);
+  const right = rightPart(current.review);
   const meetings = progressPart(current.clipMeetings, CONFIDENT_MIN_MEETINGS);
 
   return (
@@ -414,19 +436,24 @@ function SessionBody({
         <ProgressBar
           label={t("people.training.progress.right")}
           value={t("people.training.progress.value", right)}
-          fraction={right.fraction}
+          part={right}
         />
         <ProgressBar
           label={t("people.training.progress.meetings")}
           value={t("people.training.progress.value", meetings)}
-          fraction={meetings.fraction}
+          part={meetings}
         />
         <p aria-live="polite" className="min-h-4 max-w-56 text-xs text-green">
           {delta ? deltaText(delta, name, t) : null}
         </p>
       </div>
 
-      {card ? (
+      {refreshing ? (
+        <div role="status" className="flex min-h-48 items-center justify-center px-5 py-10">
+          <Loader2 size={16} className="animate-spin text-tertiary" />
+          <span className="sr-only">{t("people.training.loadingNext")}</span>
+        </div>
+      ) : card ? (
         <div className="px-5 pt-4 pb-3">
           <WhyChip card={card} name={name} youLabel={youLabel} />
           <ContextLine line={card.context.before} />
@@ -439,11 +466,7 @@ function SessionBody({
             className="mt-3"
             autoPlay
             replaySignal={replaySignal}
-            source={
-              card.kind === "clip"
-                ? clipAudioSource(card.clipId)
-                : lineAudioSource(card.noteId, card.line, null)
-            }
+            source={cardAudioSource(card)}
             fallbackDurationMs={card.durationMs}
           />
           <p className="mt-2 text-[11px] text-tertiary">
@@ -500,13 +523,14 @@ function SessionBody({
           person={current}
           answered={answered}
           error={error ? errorText(error, t) : null}
+          moveOffer={moveOffer}
           onClose={onClose}
         />
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-default px-5 py-2.5 text-[11px] text-tertiary">
         <span>
-          <Kbd>Space</Kbd> {t("people.training.keys.replay")}
+          <Kbd>{t("people.training.keys.space")}</Kbd> {t("people.training.keys.replay")}
         </span>
         <button
           type="button"
@@ -517,7 +541,7 @@ function SessionBody({
           <Kbd>←</Kbd> {t("people.training.keys.undo")}
         </button>
         <span>
-          <Kbd>Esc</Kbd> {t("people.training.keys.close")}
+          <Kbd>{t("people.training.keys.esc")}</Kbd> {t("people.training.keys.close")}
         </span>
       </div>
     </DialogContent>
@@ -543,19 +567,31 @@ function errorText(error: string, t: TFunction) {
 export function ProgressBar({
   label,
   value,
-  fraction,
+  part,
 }: {
   label: string;
   value: string;
-  fraction: number;
+  part: { value: number; target: number; fraction: number };
 }) {
+  const fraction = part.fraction;
   return (
     <div className="min-w-0">
-      <div className="mb-1 flex justify-between gap-2 text-[11px] text-secondary">
+      <div
+        aria-hidden="true"
+        className="mb-1 flex justify-between gap-2 text-[11px] text-secondary"
+      >
         <span className="truncate">{label}</span>
         <span className="shrink-0 tabular-nums">{value}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-text-primary/10">
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuenow={part.value}
+        aria-valuemax={part.target}
+        aria-valuetext={value}
+        className="h-1.5 overflow-hidden rounded-full bg-text-primary/10"
+      >
         <div
           className="h-full rounded-full bg-brand-solid"
           style={{ width: `${fraction * 100}%` }}
@@ -681,14 +717,41 @@ function DoneState({
   person,
   answered,
   error,
+  moveOffer,
   onClose,
 }: {
   person: PersonDetail;
   answered: number;
   error: string | null;
+  moveOffer: MoveOffer | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const youLabel = t("notes.speaker.you");
+  const [bucket, setBucket] = useState<GroupVoicesBucket | null>(null);
+  const { moving, moved, error: moveError, move, undo } = useLineMove();
+
+  useEffect(() => {
+    if (!moveOffer) return;
+    let cancelled = false;
+    const load = async () => {
+      const group = await loadGroup(moveOffer.noteId, moveOffer.namedName);
+      if (!cancelled) setBucket(group ? bucketFor(group, moveOffer.voice) : null);
+    };
+    void load();
+    const off = window.electronAPI?.onPeopleChanged?.(() => void load());
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, [moveOffer]);
+
+  const voiceLabel = moveOffer
+    ? moveOffer.voice.key === "self"
+      ? youLabel
+      : moveOffer.voice.name
+    : "";
+  const canMove = Boolean(bucket?.canMove && bucket.lineKeys.length > 0);
   const summary = [
     t("people.training.done.answered", { count: answered }),
     t("people.training.done.clips", { count: person.clipCount }),
@@ -713,6 +776,21 @@ function DoneState({
           {error}
         </p>
       )}
+      {moveOffer && bucket && canMove && (
+        <button
+          type="button"
+          disabled={moving}
+          onClick={() => void move(moveOffer.noteId, bucket, voiceLabel)}
+          className="mt-4 rounded-md border border-default bg-surface-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-text-primary/5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <span dir="auto">
+            {t("people.groups.moveOther", { count: bucket.lineKeys.length, name: voiceLabel })}
+          </span>
+        </button>
+      )}
+      <div className="mt-2">
+        <MovedNotice moved={moved} error={moveError} busy={moving} onUndo={() => void undo()} />
+      </div>
       <button
         type="button"
         autoFocus

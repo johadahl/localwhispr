@@ -4955,7 +4955,22 @@
       "move_other": "Перенести к {{name}}: {{count}}",
       "moveLocked": "Сначала проверьте несколько из этих реплик",
       "empty": "Других голосов среди реплик с подписью {{name}} нет.",
-      "findOtherVoices": "Найти другие голоса в этой группе"
+      "findOtherVoices": "Найти другие голоса в этой группе",
+      "reviewCount_one": "Проверить {{count}}",
+      "reviewCount_few": "Проверить {{count}}",
+      "reviewCount_many": "Проверить {{count}}",
+      "reviewCount_other": "Проверить {{count}}",
+      "reviewNone": "Ни одна из этих реплик не ждёт проверки.",
+      "moveOther_one": "Отнести остальные {{count}} к {{name}}",
+      "moveOther_few": "Отнести остальные {{count}} к {{name}}",
+      "moveOther_many": "Отнести остальные {{count}} к {{name}}",
+      "moveOther_other": "Отнести остальные {{count}} к {{name}}",
+      "moved_one": "{{count}} реплика отнесена к {{name}}",
+      "moved_few": "{{count}} реплики отнесены к {{name}}",
+      "moved_many": "{{count}} реплик отнесено к {{name}}",
+      "moved_other": "{{count}} реплики отнесены к {{name}}",
+      "undoMove": "Отменить",
+      "undoFailed": "Не удалось вернуть реплики."
     },
     "row": {
       "yourVoice": "Ваш голос",
@@ -5096,7 +5111,9 @@
       "keys": {
         "replay": "прослушать снова",
         "undo": "отменить последний ответ",
-        "close": "закрыть"
+        "close": "закрыть",
+        "space": "Пробел",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "Не удалось отменить этот ответ."
@@ -5116,7 +5133,8 @@
         "hintSelf": "Короткие реплики и слова-паразиты не учитываются. Новые встречи добавят ещё.",
         "close": "Готово"
       },
-      "unverified": "Не проверено"
+      "unverified": "Не проверено",
+      "loadingNext": "Загружается следующий фрагмент…"
     }
   }
 }

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "../icons";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import PersonAvatar from "../ui/PersonAvatar";
-import { TrainingSession } from "./TrainingSession";
+import { TrainingSession, type MoveOffer } from "./TrainingSession";
 import { VoicePlayer } from "./VoicePlayer";
+import { MovedNotice } from "./MovedNotice";
+import { useLineMove } from "./groupMove";
 import { lineAudioSource } from "../../hooks/useLineAudio";
 import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
 import { voiceLineFromKey } from "../../utils/voiceLines";
@@ -26,12 +28,6 @@ export interface GroupTarget {
   noteTitle?: string | null;
 }
 
-interface ReviewWho {
-  key: string | null;
-  profileId: number | null;
-  name: string;
-}
-
 export interface GroupVoicesDialogProps {
   noteId: number;
   namedName: string;
@@ -39,7 +35,7 @@ export interface GroupVoicesDialogProps {
   open: boolean;
   people: PersonSummary[] | null;
   onClose: () => void;
-  onReview: (lineKeys: string[], personKey: string) => void;
+  onReview: (lineKeys: string[], personKey: string, voice: VoicePick | null) => void;
 }
 
 const sameName = (a: string | null | undefined, b: string | null | undefined) =>
@@ -56,6 +52,11 @@ function matchesName(named: QueueNamed, voice: VoicePick) {
   return sameName(named.name, voice.name);
 }
 
+function sampleLine(sample: GroupVoicesBucket["samples"][number]) {
+  const line = voiceLineFromKey(sample.lineKey);
+  return line ? { ...line, recordingId: sample.recordingId } : null;
+}
+
 export function GroupVoicesDialog({ open, onClose, ...rest }: GroupVoicesDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -68,15 +69,14 @@ function GroupBody({
   noteId,
   namedName,
   noteTitle,
-  people,
   onReview,
 }: Omit<GroupVoicesDialogProps, "open" | "onClose">) {
   const { t } = useTranslation();
   const youLabel = t("notes.speaker.you");
+  const idBase = useId();
   const [group, setGroup] = useState<GroupVoices | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [moveError, setMoveError] = useState<string | null>(null);
-  const [moving, setMoving] = useState(false);
+  const { moving, moved, error: moveError, move, undo } = useLineMove();
   const mountedRef = useRef(true);
   const loadIdRef = useRef(0);
 
@@ -109,26 +109,15 @@ function GroupBody({
 
   const voiceName = (voice: VoicePick) => (voice.key === SELF_KEY ? youLabel : voice.name);
 
-  const move = async (bucket: GroupVoicesBucket) => {
-    const voice = bucket.voice;
-    if (!voice || !bucket.canMove || moving) return;
-    setMoveError(null);
-    setMoving(true);
-    let result: { success: boolean; error?: string } | null;
-    try {
-      result =
-        (await window.electronAPI?.peopleMoveLines?.({
-          noteId,
-          lineKeys: bucket.lineKeys,
-          to: { profileId: voice.profileId, name: voice.name, isSelf: voice.key === SELF_KEY },
-        })) ?? null;
-    } catch {
-      result = null;
-    }
-    if (!mountedRef.current) return;
-    setMoving(false);
-    if (!result?.success) setMoveError(result?.error === "recording" ? "recording" : "generic");
-    await load();
+  const moveBucket = async (bucket: GroupVoicesBucket) => {
+    if (!bucket.voice || !bucket.canMove || moving) return;
+    await move(noteId, bucket, voiceName(bucket.voice));
+    if (mountedRef.current) await load();
+  };
+
+  const undoMove = async () => {
+    await undo();
+    if (mountedRef.current) await load();
   };
 
   const errorText = (error: string) =>
@@ -176,22 +165,24 @@ function GroupBody({
         )}
         {group && group.buckets.length > 0 && (
           <ul>
-            {group.buckets.map((bucket) => {
+            {group.buckets.map((bucket, index) => {
               const voice = bucket.voice;
               const label = voice ? voiceName(voice) : null;
               const matches = voice ? matchesName(group.named, voice) : false;
               const answered = bucket.yes + bucket.no;
-              const reviewKey = people
-                ? personKeyFor(
-                    people,
-                    voice ?? {
-                      key: null,
-                      profileId: group.named.profileId,
-                      name: group.named.name,
-                    },
-                    youLabel
-                  )
-                : null;
+              const hasLines = bucket.lineKeys.length > 0;
+              const canReview = Boolean(bucket.reviewKey) && bucket.reviewable > 0;
+              const showMove = Boolean(voice) && hasLines;
+              const reviewReasonId = `${idBase}-review-${index}`;
+              const moveReasonId = `${idBase}-move-${index}`;
+              const reasons = [
+                hasLines && !canReview
+                  ? { id: reviewReasonId, text: t("people.groups.reviewNone") }
+                  : null,
+                showMove && !bucket.canMove
+                  ? { id: moveReasonId, text: t("people.groups.moveLocked") }
+                  : null,
+              ].filter((reason): reason is { id: string; text: string } => reason != null);
               const meta = [
                 t("people.groups.lines", { count: bucket.lineKeys.length }),
                 voice
@@ -224,12 +215,12 @@ function GroupBody({
                     <p className="text-[11px] text-tertiary">{meta.join(" · ")}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    {bucket.samples.slice(0, SAMPLES_SHOWN).map((key) => (
+                    {bucket.samples.slice(0, SAMPLES_SHOWN).map((sample) => (
                       <VoicePlayer
-                        key={key}
+                        key={sample.lineKey}
                         compact
                         showUnavailable={false}
-                        source={lineAudioSource(noteId, voiceLineFromKey(key), null)}
+                        source={lineAudioSource(noteId, sampleLine(sample), null)}
                       />
                     ))}
                   </div>
@@ -239,22 +230,27 @@ function GroupBody({
                     </span>
                   ) : (
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {bucket.lineKeys.length > 0 && (
+                      {hasLines && (
                         <button
                           type="button"
-                          disabled={!reviewKey}
-                          onClick={() => reviewKey && onReview(bucket.lineKeys, reviewKey)}
+                          disabled={!canReview}
+                          aria-describedby={canReview ? undefined : reviewReasonId}
+                          onClick={() => {
+                            if (canReview && bucket.reviewKey) {
+                              onReview(bucket.lineKeys, bucket.reviewKey, voice);
+                            }
+                          }}
                           className="rounded-md border border-default bg-surface-primary px-2.5 py-1 text-xs font-medium text-primary hover:bg-text-primary/5 disabled:opacity-50 disabled:hover:bg-surface-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         >
-                          {t("people.groups.review")}
+                          {t("people.groups.reviewCount", { count: bucket.reviewable })}
                         </button>
                       )}
-                      {voice && bucket.lineKeys.length > 0 && (
+                      {showMove && (
                         <button
                           type="button"
                           disabled={!bucket.canMove || moving}
-                          title={bucket.canMove ? undefined : t("people.groups.moveLocked")}
-                          onClick={() => void move(bucket)}
+                          aria-describedby={bucket.canMove ? undefined : moveReasonId}
+                          onClick={() => void moveBucket(bucket)}
                           className="rounded-md bg-brand-solid px-2.5 py-1 text-xs font-medium text-on-solid hover:opacity-90 disabled:opacity-50 disabled:hover:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         >
                           <span dir="auto">
@@ -267,37 +263,40 @@ function GroupBody({
                       )}
                     </div>
                   )}
+                  {!matches && reasons.length > 0 && (
+                    <div className="basis-full ps-10 text-[11px] text-tertiary">
+                      {reasons.map((reason) => (
+                        <p key={reason.id} id={reason.id}>
+                          {reason.text}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
-        {group && moveError && (
-          <p role="alert" className="mt-2 text-xs text-red">
-            {errorText(moveError)}
-          </p>
+        {group && (
+          <div className="mt-2">
+            <MovedNotice
+              moved={moved}
+              error={moveError}
+              busy={moving}
+              onUndo={() => void undoMove()}
+            />
+          </div>
         )}
       </div>
     </DialogContent>
   );
 }
 
-function personKeyFor(people: PersonSummary[], who: ReviewWho, youLabel: string) {
-  if (who.profileId != null) {
-    const byProfile = people.find((person) => person.profileId === who.profileId);
-    if (byProfile) return byProfile.key;
-  }
-  if (who.key && people.some((person) => person.key === who.key)) return who.key;
-  if (isYouSpeakerName(who.name, youLabel)) {
-    return people.find((person) => person.isSelf)?.key ?? null;
-  }
-  return people.find((person) => sameName(person.name, who.name))?.key ?? null;
-}
-
 interface ReviewState {
   person: PersonDetail;
   people: PersonSummary[];
   lineKeys: string[];
+  moveOffer: MoveOffer | null;
 }
 
 export function GroupVoicesFlow({
@@ -343,13 +342,18 @@ export function GroupVoicesFlow({
     };
   }, [people, open]);
 
-  const startReview = async (lineKeys: string[], personKey: string) => {
+  const startReview = async (lineKeys: string[], personKey: string, voice: VoicePick | null) => {
     const asked = targetRef.current;
-    if (!list) return;
+    if (!list || !asked) return;
     try {
       const result = await window.electronAPI?.peopleGet?.(personKey);
       if (!result?.success || !result.person || targetRef.current !== asked) return;
-      setReview({ person: result.person, people: list, lineKeys });
+      setReview({
+        person: result.person,
+        people: list,
+        lineKeys,
+        moveOffer: voice ? { noteId: asked.noteId, namedName: asked.namedName, voice } : null,
+      });
     } catch {
       return;
     }
@@ -365,7 +369,7 @@ export function GroupVoicesFlow({
           open={!review}
           people={list}
           onClose={onClose}
-          onReview={(lineKeys, personKey) => void startReview(lineKeys, personKey)}
+          onReview={(lineKeys, personKey, voice) => void startReview(lineKeys, personKey, voice)}
         />
       )}
       {review && (
@@ -373,6 +377,7 @@ export function GroupVoicesFlow({
           person={review.person}
           people={review.people}
           lineKeys={review.lineKeys}
+          moveOffer={review.moveOffer}
           open
           onClose={() => setReview(null)}
           onOpenGroup={(noteId, namedName) => {

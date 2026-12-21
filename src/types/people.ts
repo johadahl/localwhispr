@@ -110,7 +110,7 @@ export interface LineQueueCard extends QueueCardBase {
   kind: "line";
   tier: 1 | 2 | 3;
   noteId: number;
-  noteTitle: string;
+  noteTitle: string | null;
   line: QueueCardLine;
   lineKey: string;
   speakerId: string | null;
@@ -122,7 +122,7 @@ export interface SampleQueueCard extends QueueCardBase {
   kind: "sample";
   tier: 0;
   noteId: number;
-  noteTitle: string;
+  noteTitle: string | null;
   line: QueueCardLine;
   lineKey: string;
   speakerId: string | null;
@@ -149,19 +149,23 @@ export type VoiceSuggestion = QueueCard;
 
 export interface GroupMismatch {
   noteId: number;
-  noteTitle: string;
+  noteTitle: string | null;
   namedName: string;
   soundsLike: { name: string; profileId: number | null };
   count: number;
+  canMove: boolean;
+  moveCount: number;
 }
 
 export interface GroupVoicesBucket {
   voice: VoicePick | null;
   lineKeys: string[];
-  samples: string[];
+  samples: { lineKey: string; recordingId: string | null }[];
   yes: number;
   no: number;
   canMove: boolean;
+  reviewKey: string | null;
+  reviewable: number;
 }
 
 export interface GroupVoices {

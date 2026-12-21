@@ -4879,7 +4879,16 @@
       "move_other": "{{count}} 行を {{name}} に移動",
       "moveLocked": "先にいくつかの行を確認してください",
       "empty": "{{name}} と表示された行に、ほかの声は見つかりませんでした。",
-      "findOtherVoices": "このグループのほかの声を探す"
+      "findOtherVoices": "このグループのほかの声を探す",
+      "reviewCount_one": "{{count}} 件を確認",
+      "reviewCount_other": "{{count}} 件を確認",
+      "reviewNone": "確認待ちの行はありません。",
+      "moveOther_one": "残りの {{count}} 件を {{name}} に移動",
+      "moveOther_other": "残りの {{count}} 件を {{name}} に移動",
+      "moved_one": "{{count}} 行を {{name}} に移動しました",
+      "moved_other": "{{count}} 行を {{name}} に移動しました",
+      "undoMove": "元に戻す",
+      "undoFailed": "行を元に戻せませんでした。"
     },
     "row": {
       "yourVoice": "あなたの声",
@@ -5000,7 +5009,9 @@
       "keys": {
         "replay": "もう一度再生",
         "undo": "直前の回答を取り消す",
-        "close": "閉じる"
+        "close": "閉じる",
+        "space": "スペース",
+        "esc": "Esc"
       },
       "errors": {
         "undo": "この回答を取り消せませんでした。"
@@ -5016,7 +5027,8 @@
         "hintSelf": "短い行やフィラーは除外されます。新しい会議でさらに増えます。",
         "close": "完了"
       },
-      "unverified": "未確認"
+      "unverified": "未確認",
+      "loadingNext": "次のクリップを読み込み中…"
     }
   }
 }

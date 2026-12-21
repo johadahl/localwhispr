@@ -12,7 +12,7 @@ import {
   pickedPerson,
   speakerPickerChoices,
 } from "./peopleFormat";
-import { formatClock, lineAudioSource } from "../../hooks/useLineAudio";
+import { cardAudioSource, formatClock } from "../../hooks/useLineAudio";
 import { getSpeakerNumber } from "../../utils/speakerRoster";
 import type {
   PersonDetail,
@@ -54,9 +54,9 @@ export function SuggestedClips({ person, people, onAnswer }: SuggestedClipsProps
         <h3 className="text-xs font-medium uppercase tracking-wide text-secondary">
           {t("people.suggestions.title")}
         </h3>
-        {suggestions.length > 0 && (
+        {person.suggestionCount > 0 && (
           <span className="rounded-full bg-brand-solid px-2 py-0.5 text-[10px] font-medium text-on-solid">
-            {t("people.suggestions.toReview", { count: suggestions.length })}
+            {t("people.suggestions.toReview", { count: person.suggestionCount })}
           </span>
         )}
       </div>
@@ -110,10 +110,7 @@ function SuggestionRow({
   const [busy, setBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const youLabel = t("notes.speaker.you");
-  const source = useMemo(
-    () => lineAudioSource(suggestion.noteId, suggestion.line, null),
-    [suggestion.noteId, suggestion.line]
-  );
+  const source = useMemo(() => cardAudioSource(suggestion), [suggestion]);
 
   const { speakerProfiles: pickerProfiles, participants } = speakerPickerChoices(
     person,

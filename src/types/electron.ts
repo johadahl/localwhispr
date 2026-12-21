@@ -2865,7 +2865,9 @@ declare global {
         noteId: number,
         namedName: string
       ) => Promise<PeopleResult & { group?: GroupVoices }>;
-      peopleMoveLines?: (request: MoveLinesRequest) => Promise<PeopleResult & { moved?: number }>;
+      peopleMoveLines?: (
+        request: MoveLinesRequest
+      ) => Promise<PeopleResult & { moved?: number; undoId?: string }>;
       peopleLineHints?: (noteId: number) => Promise<PeopleResult & { hints?: LineHint[] }>;
       peopleClipAudio?: (
         clipId: number
