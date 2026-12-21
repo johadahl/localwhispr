@@ -95,6 +95,7 @@ const emptyRecord = (noteId, key = null) => ({
   lineKey: key,
   previousSegment: null,
   clipIds: [],
+  droppedClips: [],
   reviewed: false,
   previousReview: null,
   rejectionIds: [],
@@ -260,9 +261,19 @@ class PeopleService {
   _remember(record) {
     const undoId = randomUUID();
     this._undo.push({ undoId, ...record });
-    if (this._undo.length > UNDO_LIMIT) this._undo.splice(0, this._undo.length - UNDO_LIMIT);
+    if (this._undo.length > UNDO_LIMIT) {
+      for (const evicted of this._undo.splice(0, this._undo.length - UNDO_LIMIT)) {
+        this._discard(evicted);
+      }
+    }
     this.invalidate();
     return undoId;
+  }
+
+  _discard(record) {
+    this.voiceClips.removeFiles(
+      record.droppedClips.filter((row) => !this.voice.getClip(row.id)).map((row) => row.file_path)
+    );
   }
 
   _reject(person, noteId, scope) {
@@ -342,7 +353,12 @@ class PeopleService {
     void result.written.then((ok) => {
       if (!ok) this.invalidate();
     });
-    return { profileId: result.profileId, clipIds: [result.clipId] };
+    return {
+      profileId: result.profileId,
+      clipIds: result.clipId != null ? [result.clipId] : [],
+      createdClipIds: result.created ? [result.clipId] : [],
+      droppedClips: result.droppedClips,
+    };
   }
 
   async _answerLine(ctx, person, suggestion, { answer, target, guess, segments, index }) {
@@ -363,13 +379,16 @@ class PeopleService {
         scope: "line",
         lines: [asLine(segment)],
         otherLines: segments.filter((_, position) => position !== index).map(asLine),
+        keepDroppedFiles: true,
       }));
     const profileId = result?.profileId ?? existingProfileId;
-    record.clipIds = result?.clipIds ?? [];
+    const clipIds = result?.clipIds ?? [];
+    record.clipIds = result?.createdClipIds ?? clipIds;
+    record.droppedClips = result?.droppedClips ?? result?.removedClips ?? [];
     if (!isSamePerson(person, target, profileId, answer)) {
       record.rejectionIds = this._reject(person, noteId, { lineKey: key });
     }
-    if (suggestion.kind === "line") {
+    if (suggestion.kind === "line" && guess?.profileId != null) {
       record.previousReview = this.voice.getReview(noteId, key);
       record.reviewed = true;
       this.voice.addReview({
@@ -390,7 +409,7 @@ class PeopleService {
     return {
       success: true,
       profileId,
-      clipIds: record.clipIds,
+      clipIds,
       undoId: this._remember(record),
       ...(openGroup ? { openGroup } : {}),
     };
@@ -478,16 +497,24 @@ class PeopleService {
       return { success: false, error: "recording" };
     }
     this._undo.splice(index, 1);
-    if (record.removedClip) return { success: false, error: "cannot_undo" };
+    if (
+      record.removedClip ||
+      !record.droppedClips.every((row) => this.voiceClips.canRestoreClip(row))
+    ) {
+      this._discard(record);
+      return { success: false, error: "cannot_undo" };
+    }
     if (record.previousSegment) {
       try {
         this._restoreSegment(record);
       } catch (error) {
+        this._discard(record);
         this.invalidate();
         return { success: false, error: error.code || error.message };
       }
     }
     for (const clipId of record.clipIds) this.voiceClips.removeClip(clipId);
+    for (const row of record.droppedClips) this.voiceClips.restoreClip(row);
     if (record.reviewed) {
       this.voice.restoreReview(record.noteId, record.lineKey, record.previousReview);
     }
@@ -511,12 +538,13 @@ class PeopleService {
           : null;
     const key = lineKey(line);
     const guess = this._context().scores.get(`${noteId}|${key}`)?.best ?? null;
+    if (guess?.profileId == null) return { success: true };
     this.voice.addReview({
       noteId,
       lineKey: key,
-      appProfileId: guess?.profileId ?? null,
-      appLabel: guess?.name ?? null,
-      appConfidence: guess?.score ?? null,
+      appProfileId: guess.profileId,
+      appLabel: guess.name ?? null,
+      appConfidence: guess.score ?? null,
       answerProfileId,
       answerLabel: target.name || null,
     });

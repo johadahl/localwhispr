@@ -494,6 +494,55 @@ test("confirmWithEmbedding inserts the row before the file is written", { skip }
   assert.ok(service.voice.getClip(result.clipId));
 });
 
+test("confirmWithEmbedding returns the clip this person already has", { skip }, async (t) => {
+  const { recordingId, service } = await setup(t);
+  const request = {
+    noteId: 1,
+    person: { displayName: "Tomas" },
+    line: line(recordingId, 0.2, 3.8),
+    embedding: unitVector(5),
+  };
+  const first = service.confirmWithEmbedding(request);
+  const second = service.confirmWithEmbedding({
+    ...request,
+    person: { profileId: first.profileId },
+  });
+  assert.equal(first.created, true);
+  assert.equal(second.created, false);
+  assert.equal(second.clipId, first.clipId);
+  assert.equal(service.voice.listClips(first.profileId).length, 1);
+  await service.whenIdle();
+});
+
+test(
+  "confirmWithEmbedding drops other people's clips but keeps their files",
+  { skip },
+  async (t) => {
+    const { recordingId, service } = await setup(t);
+    const bob = await service.confirm({
+      noteId: 1,
+      person: { displayName: "Bob" },
+      lines: [line(recordingId, 0.2, 3.8)],
+    });
+    const bobClip = service.voice.getClip(bob.clipIds[0]);
+    const result = service.confirmWithEmbedding({
+      noteId: 1,
+      person: { displayName: "Alice" },
+      line: line(recordingId, 0.2, 3.8),
+      embedding: unitVector(5),
+    });
+    assert.deepEqual(
+      result.droppedClips.map((clip) => clip.id),
+      [bobClip.id]
+    );
+    assert.equal(service.voice.getClip(bobClip.id), null);
+    assert.ok(fs.existsSync(bobClip.file_path));
+    assert.equal(service.restoreClip(result.droppedClips[0]), true);
+    assert.deepEqual(service.voice.getClip(bobClip.id), bobClip);
+    await service.whenIdle();
+  }
+);
+
 test("a failed write removes the row", { skip }, async (t) => {
   const { raw, recordings, recordingId, service } = await setup(t);
   recordings.writeClip = async () => false;

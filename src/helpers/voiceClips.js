@@ -243,8 +243,38 @@ class VoiceClipService {
     const planned = window && window.end > window.start ? window : clipWindow(ranged);
     const range = trackRange(ranged.manifest, ranged.source, planned.start, planned.end);
     if (!range || range.durationMs < MIN_CLIP_MS) return null;
-    const profile = this.ensureProfile(person, vector);
-    if (!profile) return null;
+    const existing = this._resolveProfile(person);
+    const droppedClips = this._dropOtherPeoplesClips(noteId, [ranged], existing?.id ?? null, {
+      keepFiles: true,
+    });
+    const own = existing
+      ? this.voice.findClipFor(
+          existing.id,
+          noteId,
+          ranged.manifest.id,
+          ranged.source,
+          ranged.start,
+          ranged.end
+        )
+      : null;
+    if (own) {
+      return {
+        profileId: existing.id,
+        clipId: own.id,
+        created: false,
+        droppedClips,
+        written: Promise.resolve(true),
+      };
+    }
+    const profile = existing || this._createProfile(person, vector);
+    if (!profile)
+      return {
+        profileId: null,
+        clipId: null,
+        created: false,
+        droppedClips,
+        written: Promise.resolve(false),
+      };
     const filePath = path.join(this.clipsDir, String(profile.id), `${randomUUID()}.ogg`);
     const clip = this.voice.addClip({
       profileId: profile.id,
@@ -282,10 +312,27 @@ class VoiceClipService {
         if (!ok) this.removeClip(clip.id);
         return Boolean(ok);
       });
-    return { profileId: profile.id, clipId: clip.id, written };
+    return { profileId: profile.id, clipId: clip.id, created: true, droppedClips, written };
   }
 
-  _dropOtherPeoplesClips(noteId, lines, profileId) {
+  canRestoreClip(row) {
+    return Boolean(
+      row &&
+      this._insideClipsDir(row.file_path) &&
+      fs.existsSync(row.file_path) &&
+      !this.voice.getClip(row.id) &&
+      this.voice.profileExists(row.profile_id)
+    );
+  }
+
+  restoreClip(row) {
+    if (!this.canRestoreClip(row)) return false;
+    this.voice.restoreClip(row);
+    this.refreshProfileVoice(row.profile_id);
+    return true;
+  }
+
+  _dropOtherPeoplesClips(noteId, lines, profileId, { keepFiles = false } = {}) {
     const removed = [];
     for (const line of lines) {
       for (const clip of this.voice.clipsCovering(
@@ -295,8 +342,9 @@ class VoiceClipService {
         line.start,
         line.end
       )) {
-        if (clip.profile_id === profileId || removed.includes(clip.id)) continue;
-        if (this.removeClip(clip.id)) removed.push(clip.id);
+        if (clip.profile_id === profileId || removed.some((row) => row.id === clip.id)) continue;
+        const row = this.removeClip(clip.id, { keepFile: keepFiles });
+        if (row) removed.push(row);
       }
     }
     return removed;
@@ -379,11 +427,13 @@ class VoiceClipService {
     lines = [],
     otherLines = [],
     queueIfMissing = false,
+    keepDroppedFiles = false,
   }) {
     const result = {
       profileId: person?.profileId ?? null,
       clipIds: [],
       removedClipIds: [],
+      removedClips: [],
       queued: false,
     };
     if (noteId == null || !person || (!person.displayName && !person.isSelf && !person.profileId)) {
@@ -412,11 +462,13 @@ class VoiceClipService {
     const others = all.slice(usable.length).filter(Boolean);
 
     let profile = this._resolveProfile(person);
-    result.removedClipIds = this._dropOtherPeoplesClips(
+    result.removedClips = this._dropOtherPeoplesClips(
       noteId,
       scope === "speaker" ? ranged : ranged.slice(0, 1),
-      profile?.id ?? null
+      profile?.id ?? null,
+      { keepFiles: keepDroppedFiles }
     );
+    result.removedClipIds = result.removedClips.map((row) => row.id);
     const cuts =
       scope === "speaker"
         ? await this._speakerCuts(noteId, ranged, others, profile)
@@ -475,10 +527,10 @@ class VoiceClipService {
     return relative && !relative.startsWith("..") && !path.isAbsolute(relative);
   }
 
-  removeClip(clipId) {
+  removeClip(clipId, { keepFile = false } = {}) {
     const clip = this.voice.deleteClip(clipId);
     if (!clip) return null;
-    this.removeFiles([clip.file_path]);
+    if (!keepFile) this.removeFiles([clip.file_path]);
     this.refreshProfileVoice(clip.profile_id);
     return clip;
   }

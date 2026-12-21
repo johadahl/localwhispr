@@ -697,6 +697,93 @@ test("recordReview uses the voice guess, not the renderer's label", { skip }, as
   const unscored = raw
     .prepare("SELECT * FROM voice_reviews WHERE line_key = ?")
     .get(lineKey(second));
-  assert.equal(unscored.app_profile_id, null);
+  assert.equal(unscored, undefined);
   assert.equal(service.get(`p:${tomasId}`).review.lines, 0);
+});
+
+test(
+  "a transcript review on a line with no voiceprint leaves the person's score alone",
+  { skip },
+  async (t) => {
+    const { service, tomasId, transcriptOf, raw } = await setupVoices(t);
+    const before = service.get(`p:${tomasId}`).review;
+    const result = service.recordReview({
+      noteId: 1,
+      line: transcriptOf()[1],
+      answer: { name: "Tomas", profileId: tomasId },
+    });
+    assert.equal(result.success, true);
+    assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM voice_reviews").get().n, 0);
+    assert.deepEqual(service.get(`p:${tomasId}`).review, before);
+  }
+);
+
+test("two yes answers on the same card make one clip", { skip }, async (t) => {
+  const { service, ingvarId, database, voiceClips } = await setupVoices(t);
+  const card = cardAt(service.get(`p:${ingvarId}`), 0.2);
+  const first = await service.answer({ key: `p:${ingvarId}`, suggestion: card, answer: "yes" });
+  const second = await service.answer({ key: `p:${ingvarId}`, suggestion: card, answer: "yes" });
+  assert.deepEqual(second.clipIds, first.clipIds);
+  const onLine = database.voice
+    .allClips()
+    .filter((clip) => clip.note_id === 1 && clip.start_ms === T0 + 200);
+  assert.equal(onLine.length, 1);
+  assert.equal(database.voice.allReviews().length, 1);
+  assert.equal(service.undoAnswer(second.undoId).success, true);
+  assert.ok(database.voice.getClip(first.clipIds[0]));
+  await voiceClips.whenIdle();
+});
+
+async function answerOverTomasClip(t, { withoutVoiceprint = false } = {}) {
+  const fixture = await setupVoices(t);
+  const { service, ingvarId, tomasId, voiceClips, transcriptOf } = fixture;
+  const card = cardAt(service.get(`p:${ingvarId}`), 0.2);
+  const first = transcriptOf()[0];
+  const tomas = await voiceClips.confirm({
+    noteId: 1,
+    person: { displayName: "Tomas", profileId: tomasId },
+    scope: "line",
+    lines: [{ ...first, end: first.endTimestamp }],
+  });
+  const tomasClip = fixture.database.voice.getClip(tomas.clipIds[0]);
+  if (withoutVoiceprint) fixture.raw.prepare("DELETE FROM line_voiceprints").run();
+  const before = snapshot(fixture);
+  const result = await service.answer({ key: `p:${ingvarId}`, suggestion: card, answer: "yes" });
+  return { ...fixture, tomasClip, before, result };
+}
+
+test(
+  "a fast-path yes over someone else's clip removes it, and undo restores it",
+  { skip },
+  async (t) => {
+    const fixture = await answerOverTomasClip(t);
+    const { service, database, tomasClip, before, result, voiceClips } = fixture;
+    assert.equal(database.voice.getClip(tomasClip.id), null);
+    assert.equal(database.voice.getClip(result.clipIds[0]).profile_id, fixture.ingvarId);
+    await voiceClips.whenIdle();
+    assert.deepEqual(service.undoAnswer(result.undoId), { success: true });
+    assert.deepEqual(database.voice.getClip(tomasClip.id), tomasClip);
+    assert.ok(fs.existsSync(tomasClip.file_path));
+    assert.deepEqual(snapshot(fixture), before);
+  }
+);
+
+test("a yes cut from the recording over someone else's clip undoes too", { skip }, async (t) => {
+  const fixture = await answerOverTomasClip(t, { withoutVoiceprint: true });
+  const { service, database, tomasClip, before, result } = fixture;
+  assert.equal(database.voice.getClip(tomasClip.id), null);
+  assert.ok(fs.existsSync(tomasClip.file_path));
+  assert.deepEqual(service.undoAnswer(result.undoId), { success: true });
+  assert.deepEqual(database.voice.getClip(tomasClip.id), tomasClip);
+  assert.deepEqual(snapshot(fixture), before);
+});
+
+test("undo can't bring back a dropped clip whose file is gone", { skip }, async (t) => {
+  const fixture = await answerOverTomasClip(t);
+  const { service, database, tomasClip, result } = fixture;
+  fs.rmSync(tomasClip.file_path);
+  const after = snapshot(fixture);
+  assert.deepEqual(service.undoAnswer(result.undoId), { success: false, error: "cannot_undo" });
+  assert.deepEqual(snapshot(fixture), after);
+  assert.equal(database.voice.getClip(tomasClip.id), null);
 });

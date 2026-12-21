@@ -333,6 +333,47 @@ class VoiceStore {
     return this.getClip(id);
   }
 
+  findClipFor(profileId, noteId, recordingId, source, startMs, endMs) {
+    return (
+      this.db
+        .prepare(
+          "SELECT * FROM voice_clips WHERE profile_id = ? AND note_id IS ? AND recording_id IS ? AND source IS ? AND start_ms < ? AND end_ms > ? ORDER BY id LIMIT 1"
+        )
+        .get(profileId, noteId, recordingId, source, endMs, startMs) || null
+    );
+  }
+
+  profileExists(profileId) {
+    return Boolean(this.db.prepare("SELECT 1 FROM speaker_profiles WHERE id = ?").get(profileId));
+  }
+
+  restoreClip(row) {
+    this.db
+      .prepare(
+        `INSERT INTO voice_clips
+           (id, profile_id, note_id, recording_id, source, start_ms, end_ms, text, file_path,
+            embedding, embedding_version, origin, verified, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        row.id,
+        row.profile_id,
+        row.note_id,
+        row.recording_id,
+        row.source,
+        row.start_ms,
+        row.end_ms,
+        row.text,
+        row.file_path,
+        row.embedding,
+        row.embedding_version,
+        row.origin,
+        row.verified ?? null,
+        row.created_at
+      );
+    return this.getClip(row.id);
+  }
+
   setClipOwner(id, profileId, verified) {
     this.db
       .prepare("UPDATE voice_clips SET profile_id = ?, verified = ? WHERE id = ?")
