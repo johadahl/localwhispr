@@ -162,8 +162,8 @@ class PeopleService {
             reviewedByNote.set(noteId, voice.reviewedLineKeys(noteId));
           return reviewedByNote.get(noteId);
         },
-        hasClip: (noteId, recordingId, source, start, end) =>
-          voice.hasClipFor(null, noteId, recordingId, source, start, end),
+        hasLineClip: (noteId, recordingId, source, start, end) =>
+          voice.hasClipFor(null, noteId, recordingId, source, start, end, { origin: "line" }),
         voices: people.map((person) => ({ key: person.key, voice: personVoice(person) })),
       },
     };

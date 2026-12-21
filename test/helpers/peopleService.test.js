@@ -255,7 +255,7 @@ test(
     const listed = service.list().find((person) => person.name === "Kim");
     assert.equal(listed.key, `p:${result.profileId}`);
     assert.equal(listed.state, "learning");
-    assert.equal(listed.suggestionCount, 0);
+    assert.equal(listed.suggestionCount, 2);
   }
 );
 

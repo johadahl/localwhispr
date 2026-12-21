@@ -52,10 +52,8 @@ function toTime(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function isUserConfirmed(seg) {
-  return Boolean(
-    seg?.speakerReviewed || seg?.speakerNameFromUser || seg?.speakerLockSource === "user"
-  );
+function isHeard(seg, { reviewed, hasLineClip }) {
+  return Boolean(seg?.speakerReviewed || reviewed.has(lineKey(seg)) || hasLineClip(seg));
 }
 
 function resolvedName(seg, mappings) {
@@ -269,7 +267,7 @@ function suggestionsFor(person, ctx) {
     embeddingsByNote = new Map(),
     isRejected = () => false,
     reviewedKeys = () => new Set(),
-    hasClip = () => false,
+    hasLineClip = () => false,
     similarity = cosine,
     voices = [],
   } = ctx;
@@ -292,6 +290,12 @@ function suggestionsFor(person, ctx) {
         (participant) => person.email && normalizeEmail(participant?.email) === person.email
       );
     const lines = timedLines(note, manifests);
+    const heard = (entry) =>
+      isHeard(entry.seg, {
+        reviewed,
+        hasLineClip: () =>
+          hasLineClip(note.id, entry.manifest.id, entry.seg.source, entry.start, entry.end),
+      });
     const speakerScore = new Map();
     const scoreFor = (speakerId) => {
       if (!voice || !speakerId) return null;
@@ -321,7 +325,7 @@ function suggestionsFor(person, ctx) {
           (lineName && normalizeName(lineName) === name) ||
           (!lineName && seg.suggestedName && normalizeName(seg.suggestedName) === name);
       if (mine) {
-        if (isUserConfirmed(seg)) continue;
+        if (heard(entry)) continue;
         attributed.push(entry);
         continue;
       }
@@ -330,7 +334,7 @@ function suggestionsFor(person, ctx) {
         !seg.suggestedName &&
         seg.speaker &&
         seg.speaker !== "you" &&
-        !isUserConfirmed(seg)
+        !heard(entry)
       ) {
         const group = unnamedSpeakers.get(seg.speaker) ?? [];
         group.push(entry);
@@ -343,9 +347,7 @@ function suggestionsFor(person, ctx) {
       const { seg } = entry;
       const key = lineKey(seg);
       if (entry.durationMs < MIN_SUGGESTION_MS) continue;
-      if (reviewed.has(key)) continue;
       if (isRejected(keys, note.id, { lineKey: key, speakerId: seg.speaker || null })) continue;
-      if (hasClip(note.id, entry.manifest.id, seg.source, entry.start, entry.end)) continue;
       const lineName = resolvedName(seg, mappings);
       const score = seg.source === "mic" && seg.speaker === "you" ? null : scoreFor(seg.speaker);
       lineSuggestions.push({
@@ -447,7 +449,7 @@ module.exports = {
   buildPeople,
   emailKey,
   isSelfLine,
-  isUserConfirmed,
+  isHeard,
   lineKey,
   normalizeEmail,
   personVoice,

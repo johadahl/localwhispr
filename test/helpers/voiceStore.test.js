@@ -72,6 +72,15 @@ test("hasClipFor finds an overlapping clip from the same recording track", (t) =
   assert.equal(store.hasClipFor(profileId, 1, "rec-1", "mic", 1000, 4000), false);
 });
 
+test("hasClipFor with origin ignores clips cut by naming a group", (t) => {
+  const { store, profileId } = setup(t);
+  store.addClip(clip(profileId, vec(1, 0, 0, 0), { startMs: 0, endMs: 5000, origin: "speaker" }));
+  assert.equal(store.hasClipFor(null, 1, "rec-1", "system", 0, 5000, { origin: "line" }), false);
+  assert.equal(store.hasClipFor(null, 1, "rec-1", "system", 0, 5000), true);
+  store.addClip(clip(profileId, vec(0, 1, 0, 0), { startMs: 6000, endMs: 9000, origin: "line" }));
+  assert.equal(store.hasClipFor(null, 1, "rec-1", "system", 6000, 9000, { origin: "line" }), true);
+});
+
 test("deleting a person's voice data removes clips, rejections and queued confirmations", (t) => {
   const { store, profileId } = setup(t);
   store.addClip(clip(profileId, vec(1, 0, 0, 0)));

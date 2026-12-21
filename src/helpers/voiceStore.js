@@ -134,12 +134,12 @@ class VoiceStore {
       .all();
   }
 
-  hasClipFor(profileId, noteId, recordingId, source, startMs, endMs) {
+  hasClipFor(profileId, noteId, recordingId, source, startMs, endMs, { origin = null } = {}) {
     const rows = this.db
       .prepare(
-        "SELECT start_ms, end_ms FROM voice_clips WHERE (? IS NULL OR profile_id = ?) AND note_id IS ? AND recording_id IS ? AND source IS ?"
+        "SELECT start_ms, end_ms FROM voice_clips WHERE (? IS NULL OR profile_id = ?) AND note_id IS ? AND recording_id IS ? AND source IS ? AND (? IS NULL OR origin = ?)"
       )
-      .all(profileId ?? null, profileId ?? null, noteId, recordingId, source);
+      .all(profileId ?? null, profileId ?? null, noteId, recordingId, source, origin, origin);
     return rows.some((row) => row.start_ms < endMs && row.end_ms > startMs);
   }
 

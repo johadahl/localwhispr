@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 
 const {
   buildPeople,
+  isHeard,
   lineKey,
   sortPeople,
   suggestionsFor,
@@ -219,7 +220,7 @@ test("lines that already became clips or were reviewed are left out", () => {
     { ...tomas, voice: TOMAS },
     context({
       reviewedKeys: () => new Set([reviewed]),
-      hasClip: (noteId, recordingId, source, start) => start === T0 + 70000,
+      hasLineClip: (noteId, recordingId, source, start) => start === T0 + 70000,
     })
   );
   assert.deepEqual(
@@ -289,6 +290,51 @@ test("a learned voice is offered unnamed speakers that sound like them, in any m
     ["speaker_1"]
   );
   assert.ok(suggestions[0].certainty > 0.99);
+});
+
+test("a line named through its group is not heard", () => {
+  const seg = {
+    source: "system",
+    speaker: "speaker_0",
+    timestamp: 4,
+    text: "Long answer about plans",
+    speakerName: "Charlotta",
+    speakerNameFromUser: true,
+    speakerLocked: true,
+    speakerLockSource: "user",
+  };
+  assert.equal(isHeard(seg, { reviewed: new Set(), hasLineClip: () => false }), false);
+});
+
+test("speakerReviewed, a review row or a line clip makes a line heard", () => {
+  const seg = { source: "system", timestamp: 4, text: "x" };
+  assert.equal(
+    isHeard({ ...seg, speakerReviewed: true }, { reviewed: new Set(), hasLineClip: () => false }),
+    true
+  );
+  assert.equal(isHeard(seg, { reviewed: new Set([lineKey(seg)]), hasLineClip: () => false }), true);
+  assert.equal(isHeard(seg, { reviewed: new Set(), hasLineClip: () => true }), true);
+});
+
+test("a user-named line that was never heard still appears as a suggestion", () => {
+  const tomas = people().find((person) => person.profileId === 7);
+  const base = suggestionsFor({ ...tomas, voice: TOMAS }, context());
+  const named = {
+    ...weekly,
+    transcript: JSON.stringify(
+      JSON.parse(weekly.transcript).map((seg) => ({
+        ...seg,
+        speakerNameFromUser: true,
+        speakerLockSource: "user",
+      }))
+    ),
+  };
+  const suggestions = suggestionsFor(
+    { ...tomas, voice: TOMAS },
+    context({ notes: [named, notRecorded, neverRecorded] })
+  );
+  assert.ok(base.length > 0);
+  assert.equal(suggestions.length, base.length);
 });
 
 test("You is offered the mic lines that are not reviewed yet, never a remote speaker", () => {
