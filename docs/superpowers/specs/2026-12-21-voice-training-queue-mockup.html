@@ -67,7 +67,7 @@
 
   /* Session */
   .overlay { position: fixed; inset: 56px 0 0 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 4; }
-  .session { width: min(760px, 94vw); background: #131316; border: 1px solid #34343a; border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
+  .session { width: min(760px, 94vw); background: #131316; border: 1px solid #34343a; border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: visible; }
   .s-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
   .s-head .title { font-weight: 600; }
   .s-head .count { color: var(--text-3); font-size: 12px; margin-left: auto; }
@@ -202,6 +202,7 @@
       <div class="s-foot"><span><kbd>Space</kbd> play again</span><span><kbd>←</kbd> undo last answer</span><span><kbd>Esc</kbd> close</span><span style="margin-left:auto" id="queueinfo"></span></div>
       <div class="toast" id="toast"></div>
       <div class="picker" id="picker">
+        <button data-pick="notsure" style="border-bottom:1px solid var(--border);border-radius:6px 6px 0 0"><kbd>N</kbd> Not Ingvar · not sure who</button>
         <button data-pick="Charlotta Olsén"><span class="av" style="background:#c45fc4;width:22px;height:22px;font-size:11px">C</span>Charlotta Olsén</button>
         <button data-pick="Filip Pallin"><span class="av" style="background:#d6577d;width:22px;height:22px;font-size:11px">F</span>Filip Pallin</button>
         <button data-pick="You"><span class="av" style="background:#4fbfa8;width:22px;height:22px;font-size:11px">Y</span>You</button>
@@ -291,6 +292,7 @@ const fresh = [
 ];
 let answered = 0, right = 7, reviewed = 10, clips = 7, left = 41, history = [];
 const el = id => document.getElementById(id);
+const altFor = c => (c.why.match(/Named (\w+), sounds/) || c.why.match(/or (\w+)$/) || [, 'Filip'])[1];
 
 function render() {
   const body = el('sbody');
@@ -318,9 +320,9 @@ function render() {
       <div class="s-meta"><span>Check-in AI inititive · Dec 21 · ${c.dur}</span><span>·</span><span>playing automatically</span></div>
     </div>
     <div class="s-actions">
-      <button class="btn primary" data-a="yes"><kbd style="color:#fff;background:transparent;border-color:#ffffff66">Y</kbd> It's Ingvar</button>
-      <button class="btn" data-a="no"><kbd>N</kbd> Not Ingvar</button>
-      <button class="btn" data-a="other"><kbd>O</kbd> Someone else ▾</button>
+      <button class="btn primary" data-a="yes"><kbd style="color:#fff;background:transparent;border-color:#ffffff66">1</kbd> It's Ingvar</button>
+      <button class="btn" data-a="alt"><kbd>2</kbd> It's ${altFor(c)}</button>
+      <button class="btn" data-a="other"><kbd>3</kbd> Someone else ▾</button>
       <span class="spacer"></span>
       <button class="btn ghost" data-a="skip"><kbd>S</kbd> Skip</button>
     </div>`;
@@ -354,8 +356,8 @@ function act(a, e) {
     clips++; right++;
     delta(`Voice: ${clips - 1} → ${clips} clips`);
     if (answered === 1) { queue.unshift(...fresh); left += 2; setTimeout(() => toast('2 new lines now sound like Ingvar, moved to the front'), 250); }
-  } else if (a === 'no') {
-    delta('Noted: not Ingvar. Similar lines moved down.');
+  } else if (a === 'alt') {
+    delta(`Clip for ${altFor(c)} · Ingvar's voice learned what he doesn't sound like`);
   }
   render();
 }
@@ -363,14 +365,15 @@ el('picker').querySelectorAll('button').forEach(b => b.onclick = () => {
   el('picker').style.display = 'none';
   const c = queue.shift(); history.push({ c, a: 'other', clips, right, left });
   answered++; left--;
-  delta(`Saved as a clip for ${b.dataset.pick === 'new' ? 'someone new' : b.dataset.pick}`);
+  delta(b.dataset.pick === 'notsure' ? 'Noted: not Ingvar. Similar lines moved down.' : `Saved as a clip for ${b.dataset.pick === 'new' ? 'someone new' : b.dataset.pick}`);
   render();
 });
 document.addEventListener('keydown', (e) => {
   if (!el('session').classList.contains('on')) return;
   const k = e.key.toLowerCase();
-  if (k === 'y') act('yes'); else if (k === 'n') act('no'); else if (k === 's') act('skip');
-  else if (k === 'o') { const b = document.querySelector('[data-a="other"]'); if (b) b.click(); }
+  if (k === 'y' || k === '1') act('yes'); else if (k === '2') act('alt'); else if (k === 's') act('skip');
+  else if (k === 'n') document.querySelector('[data-pick="notsure"]').click();
+  else if (k === 'o' || k === '3') { const b = document.querySelector('[data-a="other"]'); if (b) b.click(); }
   else if (k === ' ') { e.preventDefault(); document.querySelectorAll('#wave i').forEach(i => i.classList.remove('played')); playWave(); }
   else if (k === 'escape') { if (el('picker').style.display === 'block') el('picker').style.display = 'none'; else go('page'); }
   else if (k === 'arrowleft' && history.length) {

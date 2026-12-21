@@ -100,7 +100,12 @@ Tier 0 replaces today's "unnamed speakers" rule and covers Ingvar's case: he was
 
 - **Entry:** a "Train {{name}}'s voice" button on the person's Voice card, enabled when the queue has a useful clip. The Suggested voice clips card stays on the page, showing the next 3. Its rows refill as answers come in.
 - **One clip at a time.** It plays automatically when shown. The card shows the line's text, a line of context before and after it (dimmed), the meeting, day and time, and why it was picked (the tier wording above, with the two names).
-- **Answers:** `Y` It's {{name}} · `N` Not {{name}} · `O` Someone else (the existing speaker picker) · `S` Skip (not recorded, shown again later in the session's end) · `Space` replay · `←` back to the last answer (undoes it) · `Esc` closes.
+- **Answers: three buttons.**
+  1. `1` (or `Y`) **It's {{name}}**.
+  2. `2` **It's {{alternative}}**: the most likely other person. That's the line's current name when it's someone else (tier 1), otherwise the runner-up by voice (tiers 2 and 3). For tier 0 it's the group's current name. Answering it saves a clip for that person and counts as "not {{name}}" for this line. The button is left out when there is no alternative (no other person in that meeting has a name or a voice).
+  3. `3` (or `O`) **Someone else ▾**: the existing speaker picker, with **Not {{name}} · not sure who** (`N`) as its first item.
+
+  Also: `S` Skip (not recorded, comes back at the end of the session) · `Space` replay · `←` undo the last answer · `Esc` close.
 - **Layout:** a modal over the person page (mockup tab 2). Esc closes it and returns focus to the Train button.
 - **After each answer** the existing paths run (`people-answer-suggestion`: transcript edit, clip, review, rejection). For the yes case, the line's stored voiceprint is used as the new clip's embedding (it's the same middle-10 s window), so main rescores at once and the clip file is cut afterwards. The session then takes the new top of the queue, never a stale pre-fetched list. (My call: this is what makes the 200 ms possible.) The session's header shows what changed: "Ingvar's voice: 7 → 8 clips" and, when the queue moved, "3 new lines now sound like Ingvar".
 - **Progress** toward "Voice known" uses the existing rule (`voiceState`: clips from 3 meetings, 9 of 10 reviewed lines right over the last 3 meetings), shown as its two parts. When one meeting can't get there, the card says so ("Needs clips from 2 more meetings").
