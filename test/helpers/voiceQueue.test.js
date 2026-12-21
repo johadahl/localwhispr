@@ -486,9 +486,10 @@ test("fillers come after every useful card and at most 3 in a row", () => {
   const lineCards = cards.filter((card) => card.kind === "line");
   assert.deepEqual(
     lineCards.map((card) => card.useful),
-    [true, true, false, false, false, false, false]
+    [true, true, false, false, false]
   );
-  assert.deepEqual(times(lineCards.slice(2)), [100, 90, 70, 120, 130]);
+  assert.deepEqual(times(lineCards.slice(2)), [100, 90, 70]);
+  assert.equal(lineCards.filter((card) => !card.useful).length, MAX_FILLER_RUN);
   let run = 0;
   cards.forEach((card, index) => {
     run = card.useful ? 0 : run + 1;
@@ -520,6 +521,61 @@ test("no more than 2 cards from one group in a row", () => {
   const cards = queueFor(person, ctx);
   assert.deepEqual(times(cards), [70, 80, 110, 90, 100]);
   assert.ok(maxRun(cards, (a, b) => a.groupKey === b.groupKey) <= MAX_SAME_GROUP_RUN);
+});
+
+const fourUsefulInOneGroup = () => [
+  line("speaker_0", 70, "Första raden som låter som Ingvar i mötet", {
+    sims: { c: 0.7, f: 0.1, i: 0.8 },
+  }),
+  line("speaker_0", 80, "Andra raden som låter som Ingvar i mötet", {
+    sims: { c: 0.65, f: 0.1, i: 0.8 },
+  }),
+  line("speaker_0", 90, "Tredje raden som låter som Ingvar i mötet", {
+    sims: { c: 0.6, f: 0.1, i: 0.8 },
+  }),
+  line("speaker_0", 100, "Fjärde raden som låter som Ingvar i mötet", {
+    sims: { c: 0.55, f: 0.1, i: 0.8 },
+  }),
+];
+
+test("the group rule never pulls a filler ahead of a useful card", () => {
+  const extra = [
+    ...fourUsefulInOneGroup(),
+    line("speaker_1", 110, "Mm okej", { dur: 2.5, sims: SOUNDS_LIKE_INGVAR }),
+    line("speaker_2", 120, "Ja precis", { dur: 2, sims: SOUNDS_LIKE_INGVAR }),
+  ];
+  const { person, ctx } = build(extra);
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(times(cards), [70, 80, 90, 100, 110, 120]);
+  assert.deepEqual(
+    cards.map((card) => card.useful),
+    [true, true, true, true, false, false]
+  );
+});
+
+test("recent answers seed the group run across rebuilds", () => {
+  const extra = [
+    ...fourUsefulInOneGroup(),
+    line("speaker_1", 110, "En rad från Filips grupp som låter som Ingvar", {
+      sims: { c: 0.1, f: 0.4, i: 0.8 },
+    }),
+  ];
+  const groupA = `${NOTE_ID}|speaker_0`;
+  const groupB = `${NOTE_ID}|speaker_1`;
+  const seeded = (recentGroupKeys) =>
+    times(queueFor(INGVAR_PERSON, build(extra, { recentGroupKeys }).ctx));
+  assert.deepEqual(seeded([groupB, groupA, groupA]), [110, 70, 80, 90, 100]);
+  assert.deepEqual(seeded([groupA]), [70, 110, 80, 90, 100]);
+  assert.deepEqual(seeded([]), [70, 80, 110, 90, 100]);
+  assert.deepEqual(
+    times(
+      queueFor(
+        INGVAR_PERSON,
+        build(fourUsefulInOneGroup(), { recentGroupKeys: [groupA, groupA] }).ctx
+      )
+    ),
+    [70, 80, 90, 100]
+  );
 });
 
 test("unverified clips come first", () => {

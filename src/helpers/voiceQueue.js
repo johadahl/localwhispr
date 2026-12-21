@@ -525,7 +525,8 @@ function sortLineItems(items) {
     );
   const rest = items
     .filter((item) => !item.card.useful)
-    .sort((a, b) => b.speechMs - a.speechMs || byPosition(a, b));
+    .sort((a, b) => b.speechMs - a.speechMs || byPosition(a, b))
+    .slice(0, MAX_FILLER_RUN);
   return [...useful, ...rest];
 }
 
@@ -544,23 +545,28 @@ function extendsFillerRun(placed, item) {
   );
 }
 
-function spreadRuns(items) {
+function spreadRuns(items, recentGroupKeys = []) {
   const remaining = [...items];
-  const placed = [];
-  const rules = [
-    (item) => !repeatsGroup(placed, item) && !extendsFillerRun(placed, item),
-    (item) => !extendsFillerRun(placed, item),
-    (item) => !repeatsGroup(placed, item),
-  ];
+  const seeds = recentGroupKeys
+    .slice(-MAX_SAME_GROUP_RUN)
+    .map((groupKey) => ({ seed: true, card: { groupKey, useful: true } }));
+  const placed = [...seeds];
   while (remaining.length > 0) {
-    const { section } = remaining[0];
+    const head = remaining[0];
+    const rules = [
+      (item) =>
+        item.card.useful === head.card.useful &&
+        !repeatsGroup(placed, item) &&
+        !extendsFillerRun(placed, item),
+      (item) => !extendsFillerRun(placed, item),
+    ];
     const index =
       rules
-        .map((rule) => remaining.findIndex((item) => item.section === section && rule(item)))
+        .map((rule) => remaining.findIndex((item) => item.section === head.section && rule(item)))
         .find((found) => found >= 0) ?? 0;
     placed.push(remaining.splice(index, 1)[0]);
   }
-  return placed;
+  return placed.slice(seeds.length);
 }
 
 function queueFor(person, ctx = {}) {
@@ -571,7 +577,10 @@ function queueFor(person, ctx = {}) {
     if (views.length === 0) continue;
     lineItems.push(...(env.hasVoice ? tieredItems(views, env) : sampleItems(note, views, env)));
   }
-  return spreadRuns([...clipItems(env), ...sortLineItems(lineItems)]).map((item) => item.card);
+  return spreadRuns(
+    [...clipItems(env), ...sortLineItems(lineItems)],
+    ctx.recentGroupKeys || []
+  ).map((item) => item.card);
 }
 
 module.exports = {
