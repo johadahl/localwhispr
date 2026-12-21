@@ -2067,7 +2067,8 @@
     "chat": "Chat",
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
-    "people": "People"
+    "people": "People",
+    "reorderHint": "Drag to reorder. You can also press Option-Up Arrow or Option-Down Arrow."
   },
   "insights": {
     "wordsSpoken": "Words spoken",

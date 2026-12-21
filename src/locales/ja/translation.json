@@ -2931,7 +2931,8 @@
     "chat": "チャット",
     "collapse": "サイドバーを折りたたむ",
     "expand": "サイドバーを展開",
-    "people": "人物"
+    "people": "人物",
+    "reorderHint": "ドラッグして並べ替えます。Option-上矢印キーまたは Option-下矢印キーでも移動できます。"
   },
   "chat": {
     "answering": "回答中…",

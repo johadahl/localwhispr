@@ -2092,7 +2092,8 @@
     "chat": "Chat",
     "collapse": "Réduire la barre latérale",
     "expand": "Développer la barre latérale",
-    "people": "Personnes"
+    "people": "Personnes",
+    "reorderHint": "Faites glisser pour réorganiser. Vous pouvez aussi appuyer sur Option-Flèche haut ou Option-Flèche bas."
   },
   "chat": {
     "answering": "Réponse en cours…",

@@ -2939,7 +2939,8 @@
     "chat": "Chat",
     "collapse": "Comprimi barra laterale",
     "expand": "Espandi barra laterale",
-    "people": "Persone"
+    "people": "Persone",
+    "reorderHint": "Trascina per riordinare. Puoi anche premere Opzione-Freccia su o Opzione-Freccia giù."
   },
   "chat": {
     "answering": "Risposta in corso…",

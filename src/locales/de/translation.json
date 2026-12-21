@@ -2092,7 +2092,8 @@
     "chat": "Chat",
     "collapse": "Seitenleiste einklappen",
     "expand": "Seitenleiste ausklappen",
-    "people": "Personen"
+    "people": "Personen",
+    "reorderHint": "Zum Umsortieren ziehen. Du kannst auch Wahl-Pfeil nach oben oder Wahl-Pfeil nach unten drücken."
   },
   "chat": {
     "answering": "Antwort wird erstellt…",

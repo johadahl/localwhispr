@@ -2931,7 +2931,8 @@
     "chat": "聊天",
     "collapse": "收合側邊欄",
     "expand": "展開側邊欄",
-    "people": "人員"
+    "people": "人員",
+    "reorderHint": "拖曳以重新排序。也可以按 Option-上方向鍵或 Option-下方向鍵。"
   },
   "chat": {
     "answering": "正在回答…",
