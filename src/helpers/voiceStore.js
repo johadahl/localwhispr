@@ -30,6 +30,16 @@ function ensureVoiceSchema(db) {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  addColumn(db, "ALTER TABLE voice_clips ADD COLUMN verified INTEGER");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS line_voiceprints (
+      note_id INTEGER NOT NULL, recording_id TEXT NOT NULL, line_key TEXT NOT NULL,
+      source TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
+      words INTEGER NOT NULL, speech_ms INTEGER NOT NULL,
+      embedding BLOB NOT NULL, embedding_version INTEGER NOT NULL,
+      PRIMARY KEY (note_id, recording_id, line_key)
+    )
+  `);
   db.exec("CREATE INDEX IF NOT EXISTS idx_voice_clips_profile ON voice_clips(profile_id)");
   db.exec(`
     CREATE TABLE IF NOT EXISTS voice_rejections (
@@ -219,6 +229,106 @@ class VoiceStore {
     this.db
       .prepare("UPDATE voice_clips SET embedding = ?, embedding_version = ? WHERE id = ?")
       .run(embedding, version, id);
+  }
+
+  upsertLineVoiceprint({
+    noteId,
+    recordingId,
+    lineKey,
+    source,
+    startMs,
+    endMs,
+    words,
+    speechMs,
+    embedding,
+    version,
+  }) {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO line_voiceprints
+           (note_id, recording_id, line_key, source, start_ms, end_ms, words, speech_ms,
+            embedding, embedding_version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        noteId,
+        recordingId,
+        lineKey,
+        source,
+        Math.round(startMs),
+        Math.round(endMs),
+        Math.round(words),
+        Math.round(speechMs),
+        embedding,
+        version
+      );
+  }
+
+  lineVoiceprints(version) {
+    return this.db
+      .prepare("SELECT * FROM line_voiceprints WHERE embedding_version = ?")
+      .all(version)
+      .map((row) => ({
+        noteId: row.note_id,
+        recordingId: row.recording_id,
+        lineKey: row.line_key,
+        source: row.source,
+        startMs: row.start_ms,
+        endMs: row.end_ms,
+        words: row.words,
+        speechMs: row.speech_ms,
+        embedding: toFloat32(row.embedding),
+      }))
+      .filter((row) => row.embedding);
+  }
+
+  voiceprintedLineKeys(noteId, recordingId, version) {
+    return new Set(
+      this.db
+        .prepare(
+          "SELECT line_key FROM line_voiceprints WHERE note_id = ? AND recording_id = ? AND embedding_version = ?"
+        )
+        .all(noteId, recordingId, version)
+        .map((row) => row.line_key)
+    );
+  }
+
+  deleteLineVoiceprints({ noteId, recordingId, keepRecordingIds } = {}) {
+    const where = [];
+    const params = [];
+    if (noteId != null) {
+      where.push("note_id = ?");
+      params.push(noteId);
+    }
+    if (recordingId != null) {
+      where.push("recording_id = ?");
+      params.push(recordingId);
+    }
+    if (Array.isArray(keepRecordingIds)) {
+      if (keepRecordingIds.length) {
+        where.push(`recording_id NOT IN (${keepRecordingIds.map(() => "?").join(",")})`);
+        params.push(...keepRecordingIds);
+      }
+    } else if (!where.length) {
+      return 0;
+    }
+    const clause = where.length ? ` WHERE ${where.join(" AND ")}` : "";
+    return this.db.prepare(`DELETE FROM line_voiceprints${clause}`).run(...params).changes;
+  }
+
+  unverifiedClips(profileId = null) {
+    return this.db
+      .prepare(
+        "SELECT * FROM voice_clips WHERE origin = 'speaker' AND verified IS NOT 1 AND (? IS NULL OR profile_id = ?) ORDER BY id"
+      )
+      .all(profileId, profileId);
+  }
+
+  verifyClip(id, { profileId = null } = {}) {
+    this.db
+      .prepare("UPDATE voice_clips SET verified = 1, profile_id = COALESCE(?, profile_id) WHERE id = ?")
+      .run(profileId, id);
+    return this.getClip(id);
   }
 
   deleteClip(id) {

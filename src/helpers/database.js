@@ -7194,6 +7194,7 @@ class DatabaseManager {
           scrubSyncedMessages: true,
         });
         this._deleteSpeakerRowsForNotes("SELECT id FROM notes WHERE id = ?", id);
+        this.voice.deleteLineVoiceprints({ noteId: id });
         return this.db.prepare("DELETE FROM notes WHERE id = ?").run(id);
       })();
       if (result.changed) return { success: false, id, code: "note_changed" };
