@@ -453,3 +453,59 @@ test("isBusy is true while a confirmation is queued", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(service.isBusy(), false);
 });
+
+const unitVector = (index) => {
+  const vector = new Float32Array(EMBEDDING_DIM);
+  vector[index] = 1;
+  return vector;
+};
+
+test("confirmWithEmbedding inserts the row before the file is written", { skip }, async (t) => {
+  const { recordings, recordingId, service } = await setup(t);
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const writeClip = recordings.writeClip.bind(recordings);
+  recordings.writeClip = async (...args) => {
+    await gate;
+    return writeClip(...args);
+  };
+  const embedding = unitVector(5);
+  const result = service.confirmWithEmbedding({
+    noteId: 1,
+    person: { displayName: "Tomas", email: "tomas@example.com" },
+    line: line(recordingId, 0.2, 3.8, "Yes I posted the link in the chat"),
+    embedding,
+    window: { start: T0 + 400, end: T0 + 3600 },
+  });
+  const clip = service.voice.getClip(result.clipId);
+  assert.ok(clip);
+  assert.equal(clip.profile_id, result.profileId);
+  assert.equal(clip.start_ms, T0 + 400);
+  assert.equal(clip.end_ms, T0 + 3600);
+  assert.equal(clip.origin, "line");
+  assert.deepEqual(Array.from(toFloat32(clip.embedding)), Array.from(embedding));
+  assert.equal(fs.existsSync(clip.file_path), false);
+  assert.equal(service.isBusy(), true);
+  release();
+  assert.equal(await result.written, true);
+  assert.ok(fs.statSync(clip.file_path).size > 0);
+  assert.ok(service.voice.getClip(result.clipId));
+});
+
+test("a failed write removes the row", { skip }, async (t) => {
+  const { raw, recordings, recordingId, service } = await setup(t);
+  recordings.writeClip = async () => false;
+  const result = service.confirmWithEmbedding({
+    noteId: 1,
+    person: { displayName: "Tomas" },
+    line: line(recordingId, 0.2, 3.8),
+    embedding: unitVector(5),
+  });
+  assert.ok(service.voice.getClip(result.clipId));
+  assert.equal(await result.written, false);
+  assert.equal(service.voice.getClip(result.clipId), null);
+  const profile = raw.prepare("SELECT * FROM speaker_profiles WHERE id = ?").get(result.profileId);
+  assert.equal(profile.embedding_version, 0);
+});

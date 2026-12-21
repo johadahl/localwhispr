@@ -211,16 +211,78 @@ class VoiceClipService {
     });
   }
 
-  confirm(request) {
-    const key = String(request?.noteId);
+  _enqueue(noteId, task) {
+    const key = String(noteId);
     const previous = this._queues.get(key) ?? Promise.resolve();
-    const run = previous.then(() => this._confirm(request));
+    const run = previous.then(task);
     const settled = run.catch(() => {});
     this._queues.set(key, settled);
     void settled.then(() => {
       if (this._queues.get(key) === settled) this._queues.delete(key);
     });
     return run;
+  }
+
+  whenIdle() {
+    return Promise.all([...this._queues.values()]).then(() => {});
+  }
+
+  confirm(request) {
+    return this._enqueue(request?.noteId, () => this._confirm(request));
+  }
+
+  ensureProfile(person, embedding) {
+    return this._resolveProfile(person) || this._createProfile(person, embedding);
+  }
+
+  confirmWithEmbedding({ noteId, person, line, embedding, window = null }) {
+    const vector = normalizeVoice(embedding);
+    if (noteId == null || !person || !vector || !line) return null;
+    const [ranged] = this._withRanges(noteId, [line]);
+    if (!ranged) return null;
+    const planned = window && window.end > window.start ? window : clipWindow(ranged);
+    const range = trackRange(ranged.manifest, ranged.source, planned.start, planned.end);
+    if (!range || range.durationMs < MIN_CLIP_MS) return null;
+    const profile = this.ensureProfile(person, vector);
+    if (!profile) return null;
+    const filePath = path.join(this.clipsDir, String(profile.id), `${randomUUID()}.ogg`);
+    const clip = this.voice.addClip({
+      profileId: profile.id,
+      noteId,
+      recordingId: ranged.manifest.id,
+      source: ranged.source,
+      startMs: planned.start,
+      endMs: planned.end,
+      text: typeof ranged.text === "string" ? ranged.text.slice(0, 500) : null,
+      filePath,
+      embedding: float32ToBuffer(vector),
+      embeddingVersion: this.version,
+      origin: "line",
+    });
+    this.voice.recomputeProfileVoice(profile.id, this.version);
+    const written = this._enqueue(noteId, () =>
+      this.recordings.writeClip(
+        noteId,
+        ranged.manifest.id,
+        ranged.source,
+        range.offsetMs,
+        range.durationMs,
+        filePath
+      )
+    )
+      .catch((error) => {
+        debugLogger.warn("Voice clip write failed", { error: error.message }, "speaker");
+        return false;
+      })
+      .then((ok) => {
+        if (!this.voice.getClip(clip.id)) {
+          this.removeFiles([filePath]);
+          return false;
+        }
+        if (!ok) this.removeClip(clip.id);
+        return Boolean(ok);
+      });
+    return { profileId: profile.id, clipId: clip.id, written };
   }
 
   _dropOtherPeoplesClips(noteId, lines, profileId) {
@@ -417,11 +479,15 @@ class VoiceClipService {
     const clip = this.voice.deleteClip(clipId);
     if (!clip) return null;
     this.removeFiles([clip.file_path]);
-    const recomputed = this.voice.recomputeProfileVoice(clip.profile_id, this.version);
-    if (!recomputed && this.voice.listClips(clip.profile_id).length === 0) {
-      this.voice.forgetProfileVoice(clip.profile_id);
-    }
+    this.refreshProfileVoice(clip.profile_id);
     return clip;
+  }
+
+  refreshProfileVoice(profileId) {
+    const recomputed = this.voice.recomputeProfileVoice(profileId, this.version);
+    if (!recomputed && this.voice.listClips(profileId).length === 0) {
+      this.voice.forgetProfileVoice(profileId);
+    }
   }
 
   readClip(clipId) {

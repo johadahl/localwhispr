@@ -469,7 +469,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("remove-speaker-mapping", noteId, speakerId),
   getSpeakerProfiles: () => ipcRenderer.invoke("get-speaker-profiles"),
   peopleList: () => ipcRenderer.invoke("people-list"),
-  peopleGet: (key) => ipcRenderer.invoke("people-get", key),
+  peopleGet: (key, options) => ipcRenderer.invoke("people-get", key, options),
   peopleAnswerSuggestion: (request) => ipcRenderer.invoke("people-answer-suggestion", request),
   peopleClipAudio: (clipId) => ipcRenderer.invoke("people-clip-audio", clipId),
   peopleRemoveClip: (clipId) => ipcRenderer.invoke("people-remove-clip", clipId),

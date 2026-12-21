@@ -1,16 +1,14 @@
-const { EMBEDDING_VERSION } = require("../constants/speakerDetection.json");
+const { randomUUID } = require("crypto");
 const {
   SELF_KEY,
-  buildPeople,
   lineKey,
   normalizeEmail,
-  personVoice,
-  prepareNote,
   profileKey,
-  sortPeople,
-  suggestionsFor,
+  resolvedName,
 } = require("./peopleDirectory");
+const { buildPeopleContext } = require("./peopleContext");
 const { cosine, toFloat32 } = require("./voiceMatcher");
+const { queueFor } = require("./voiceQueue");
 const {
   lineEpochRange,
   manifestForLine,
@@ -20,6 +18,7 @@ const {
 
 const LINE_MARGIN_MS = 250;
 const MAX_LINE_AUDIO_MS = 60000;
+const UNDO_LIMIT = 20;
 const YOU = "You";
 
 const sameName = (a, b) =>
@@ -56,6 +55,53 @@ function personError(code) {
   return error;
 }
 
+function asLine(entry) {
+  return {
+    source: entry.source,
+    timestamp: entry.timestamp,
+    ...(Number.isFinite(entry.endTimestamp) ? { end: entry.endTimestamp } : {}),
+    text: entry.text,
+    recordingId: entry.recordingId,
+  };
+}
+
+function voiceGuessOf(suggestion) {
+  const guess = suggestion?.voiceGuess;
+  if (!guess || typeof guess !== "object") return null;
+  return {
+    key: typeof guess.key === "string" ? guess.key : null,
+    profileId: Number.isInteger(guess.profileId) ? guess.profileId : null,
+    name: typeof guess.name === "string" ? guess.name : null,
+    score: Number.isFinite(guess.score) ? guess.score : null,
+  };
+}
+
+function guessIsPerson(guess, person) {
+  if (!guess) return false;
+  if (guess.key && guess.key === person.key) return true;
+  return guess.profileId != null && guess.profileId === person.profileId;
+}
+
+function isSamePerson(person, target, profileId, answer) {
+  if (answer === "yes") return true;
+  if (target.isSelf || person.isSelf) return Boolean(target.isSelf) === Boolean(person.isSelf);
+  if (person.profileId != null && profileId != null) return person.profileId === profileId;
+  if (person.email && target.email) return person.email === target.email;
+  return sameName(person.name, target.name);
+}
+
+const emptyRecord = (noteId, key = null) => ({
+  noteId,
+  lineKey: key,
+  previousSegment: null,
+  clipIds: [],
+  reviewed: false,
+  previousReview: null,
+  rejectionIds: [],
+  clipChange: null,
+  removedClip: null,
+});
+
 class PeopleService {
   constructor({
     database,
@@ -73,6 +119,9 @@ class PeopleService {
     this.isNoteRecording = isNoteRecording;
     this.onNoteChanged = onNoteChanged;
     this.similarity = similarity;
+    this._cache = null;
+    this._dirty = true;
+    this._undo = [];
   }
 
   get db() {
@@ -83,93 +132,33 @@ class PeopleService {
     return this.database.voice;
   }
 
-  _context() {
-    const voice = this.voice;
-    const clipsByProfile = voice.clipEmbeddingsByProfile(EMBEDDING_VERSION);
-    const profiles = this.db
-      .prepare(
-        "SELECT id, display_name, email, embedding, embedding_version, is_self FROM speaker_profiles"
-      )
-      .all()
-      .map((profile) => ({
-        id: profile.id,
-        display_name: profile.display_name,
-        email: profile.email,
-        is_self: profile.is_self,
-        voice:
-          profile.embedding_version === EMBEDDING_VERSION ? toFloat32(profile.embedding) : null,
-        clipEmbeddings: clipsByProfile.get(profile.id) ?? [],
-      }));
-    const notes = this.db
-      .prepare(
-        "SELECT id, title, created_at, participants, transcript, folder_id, space_id FROM notes WHERE deleted_at IS NULL AND transcript IS NOT NULL AND transcript != '' ORDER BY created_at DESC"
-      )
-      .all()
-      .map(prepareNote);
-    const mappingsByNote = new Map();
-    for (const row of this.db
-      .prepare("SELECT note_id, speaker_id, profile_id, display_name FROM speaker_mappings")
-      .all()) {
-      if (!mappingsByNote.has(row.note_id)) mappingsByNote.set(row.note_id, new Map());
-      mappingsByNote.get(row.note_id).set(row.speaker_id, row);
-    }
-    const manifestsByNote = new Map();
-    for (const manifest of this.recordings.listAll()) {
-      if (!manifestsByNote.has(manifest.noteId)) manifestsByNote.set(manifest.noteId, []);
-      manifestsByNote.get(manifest.noteId).push(manifest);
-    }
-    const embeddingsByNote = new Map();
-    for (const row of this.db
-      .prepare(
-        "SELECT note_id, speaker_id, embedding FROM note_speaker_embeddings WHERE embedding_version = ?"
-      )
-      .all(EMBEDDING_VERSION)) {
-      const embedding = toFloat32(row.embedding);
-      if (!embedding) continue;
-      if (!embeddingsByNote.has(row.note_id)) embeddingsByNote.set(row.note_id, new Map());
-      embeddingsByNote.get(row.note_id).set(row.speaker_id, embedding);
-    }
-    const people = sortPeople(
-      buildPeople({
-        profiles,
-        states: voice.voiceStates(EMBEDDING_VERSION),
-        notes,
-        mappingsByNote,
-        manifestsByNote,
-        retentionDays: this.getRetentionDays(),
-      })
-    );
-    const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-    for (const person of people) {
-      const profile = person.profileId != null ? profileById.get(person.profileId) : null;
-      person.voice = profile?.voice ?? null;
-      person.clipEmbeddings = profile?.clipEmbeddings ?? [];
-    }
-    const reviewedByNote = new Map();
-    return {
-      people,
-      notes,
-      noteById: new Map(notes.map((note) => [note.id, note])),
-      suggestionContext: {
-        notes,
-        mappingsByNote,
-        manifestsByNote,
-        embeddingsByNote,
-        similarity: this.similarity,
-        isRejected: (keys, noteId, options) => voice.isRejected(keys, noteId, options),
-        reviewedKeys: (noteId) => {
-          if (!reviewedByNote.has(noteId))
-            reviewedByNote.set(noteId, voice.reviewedLineKeys(noteId));
-          return reviewedByNote.get(noteId);
-        },
-        hasLineClip: (noteId, recordingId, source, start, end) =>
-          voice.hasClipFor(null, noteId, recordingId, source, start, end, { origin: "line" }),
-        voices: people.map((person) => ({ key: person.key, voice: personVoice(person) })),
-      },
-    };
+  invalidate() {
+    this._dirty = true;
   }
 
-  _summary(person, suggestions) {
+  _changeStamp() {
+    return this.db.prepare("SELECT total_changes() AS n").get().n;
+  }
+
+  _context() {
+    const stamp = this._changeStamp();
+    if (this._cache && !this._dirty && this._cache.stamp === stamp) return this._cache;
+    this._cache = {
+      stamp,
+      ...buildPeopleContext({
+        db: this.db,
+        voice: this.voice,
+        recordings: this.recordings,
+        retentionDays: this.getRetentionDays(),
+        similarity: this.similarity,
+        isNoteRecording: (noteId) => this.isNoteRecording(noteId),
+      }),
+    };
+    this._dirty = false;
+    return this._cache;
+  }
+
+  _summary(person, queue) {
     return {
       key: person.key,
       profileId: person.profileId,
@@ -182,22 +171,25 @@ class PeopleService {
       review: person.review,
       meetingCount: person.meetingCount,
       lastMetAt: person.lastMetAt,
-      suggestionCount: suggestions.length,
+      suggestionCount: queue.filter((card) => card.useful).length,
     };
   }
 
   list() {
     const ctx = this._context();
-    return ctx.people.map((person) =>
-      this._summary(person, suggestionsFor(person, ctx.suggestionContext))
-    );
+    return ctx.people.map((person) => this._summary(person, queueFor(person, ctx.queue)));
   }
 
-  get(key) {
+  get(key, { recentGroupKeys } = {}) {
     const ctx = this._context();
     const person = ctx.people.find((entry) => entry.key === key);
     if (!person) return null;
-    const suggestions = suggestionsFor(person, ctx.suggestionContext);
+    const suggestions = queueFor(person, {
+      ...ctx.queue,
+      recentGroupKeys: Array.isArray(recentGroupKeys)
+        ? recentGroupKeys.filter((groupKey) => typeof groupKey === "string")
+        : [],
+    });
     const clips =
       person.profileId == null
         ? []
@@ -212,6 +204,7 @@ class PeopleService {
                 ? clip.end_ms - clip.start_ms
                 : null,
             createdAt: clip.created_at,
+            verified: clip.origin !== "speaker" || clip.verified === 1,
           }));
     return {
       ...this._summary(person, suggestions),
@@ -264,163 +257,247 @@ class PeopleService {
     return this.database.linkSpeakerProfile(target.name, target.email, null)?.id ?? null;
   }
 
-  async answer({ key, suggestion, answer }) {
-    if (!suggestion || !Number.isInteger(suggestion.noteId)) throw personError("bad_suggestion");
+  _remember(record) {
+    const undoId = randomUUID();
+    this._undo.push({ undoId, ...record });
+    if (this._undo.length > UNDO_LIMIT) this._undo.splice(0, this._undo.length - UNDO_LIMIT);
+    this.invalidate();
+    return undoId;
+  }
+
+  _reject(person, noteId, scope) {
+    const id = this.voice.addRejection({
+      personKey: person.key,
+      profileId: person.profileId,
+      noteId,
+      ...scope,
+    });
+    return id == null ? [] : [id];
+  }
+
+  async answer({ key, suggestion, answer } = {}) {
+    if (!suggestion || typeof suggestion !== "object") throw personError("bad_suggestion");
     const ctx = this._context();
     const person = ctx.people.find((entry) => entry.key === key);
     if (!person) throw personError("person_not_found");
+    if (suggestion.kind === "clip") return this._answerClip(person, suggestion, answer);
+    if (suggestion.kind !== "line" && suggestion.kind !== "sample") {
+      throw personError("bad_suggestion");
+    }
+    if (!Number.isInteger(suggestion.noteId)) throw personError("bad_suggestion");
     const noteId = suggestion.noteId;
     if (this.isNoteRecording(noteId)) throw personError("recording");
-    const { segments } = this._readTranscript(noteId);
-
-    if (answer === "not") {
-      if (suggestion.kind === "speaker") {
-        this.voice.addRejection({
-          personKey: person.key,
-          profileId: person.profileId,
-          noteId,
-          speakerId: suggestion.speakerId,
-        });
-        return { success: true };
-      }
-      const segment = segments.find((entry) => lineKey(entry) === suggestion.lineKey);
-      if (!segment) throw personError("line_not_found");
-      this.voice.addRejection({
-        personKey: person.key,
-        profileId: person.profileId,
-        noteId,
-        lineKey: suggestion.lineKey,
-      });
-      const appWasPerson =
-        (person.profileId != null && suggestion.appProfileId === person.profileId) ||
-        sameName(suggestion.appLabel, person.isSelf ? YOU : person.name);
-      if (appWasPerson && person.profileId != null) {
-        this.voice.addReview({
-          noteId,
-          lineKey: suggestion.lineKey,
-          appProfileId: person.profileId,
-          appLabel: suggestion.appLabel ?? null,
-          appConfidence: suggestion.certainty,
-        });
-      }
-      return { success: true };
+    const target = answer === "not" ? null : this._resolveTarget(person, answer);
+    if (answer !== "not" && !target) throw personError("bad_answer");
+    let segments;
+    let index;
+    try {
+      ({ segments } = this._readTranscript(noteId));
+      index = segments.findIndex((entry) => lineKey(entry) === suggestion.lineKey);
+      if (index < 0) throw personError("line_not_found");
+    } catch (error) {
+      this.invalidate();
+      throw error;
     }
+    const guess = suggestion.kind === "line" ? voiceGuessOf(suggestion) : null;
+    if (answer === "not") return this._answerNot(person, suggestion, guess);
+    return this._answerLine(ctx, person, suggestion, { answer, target, guess, segments, index });
+  }
 
-    const target = this._resolveTarget(person, answer);
-    if (!target) throw personError("bad_answer");
-    const otherLines = (speakerId) =>
-      segments
-        .filter((entry) => !speakerId || entry.speaker !== speakerId)
-        .map(({ source, timestamp, endTimestamp, text, recordingId }) => ({
-          source,
-          timestamp,
-          ...(Number.isFinite(endTimestamp) ? { end: endTimestamp } : {}),
-          text,
-          recordingId,
-        }));
-    const asLine = (entry) => ({
-      source: entry.source,
-      timestamp: entry.timestamp,
-      ...(Number.isFinite(entry.endTimestamp) ? { end: entry.endTimestamp } : {}),
-      text: entry.text,
-      recordingId: entry.recordingId,
+  _answerNot(person, suggestion, guess) {
+    const { noteId, lineKey: key } = suggestion;
+    const record = emptyRecord(noteId, key);
+    record.rejectionIds = this._reject(
+      person,
+      noteId,
+      suggestion.kind === "sample" && suggestion.speakerId
+        ? { speakerId: suggestion.speakerId }
+        : { lineKey: key }
+    );
+    if (guessIsPerson(guess, person) && person.profileId != null) {
+      record.previousReview = this.voice.getReview(noteId, key);
+      record.reviewed = true;
+      this.voice.addReview({
+        noteId,
+        lineKey: key,
+        appProfileId: person.profileId,
+        appLabel: guess.name,
+        appConfidence: guess.score,
+      });
+    }
+    return { success: true, undoId: this._remember(record) };
+  }
+
+  _confirmWithVoiceprint(ctx, noteId, segment, person) {
+    const voiceprint = ctx.voiceprintsByLine.get(`${noteId}|${lineKey(segment)}`);
+    if (!voiceprint?.embedding) return null;
+    const result = this.voiceClips.confirmWithEmbedding({
+      noteId,
+      person,
+      line: { ...asLine(segment), recordingId: voiceprint.recordingId },
+      embedding: voiceprint.embedding,
+      window: { start: voiceprint.startMs, end: voiceprint.endMs },
     });
+    if (!result) return null;
+    void result.written.then((ok) => {
+      if (!ok) this.invalidate();
+    });
+    return { profileId: result.profileId, clipIds: [result.clipId] };
+  }
 
-    if (suggestion.kind === "speaker") {
-      const speakerId = suggestion.speakerId;
-      if (!speakerId || !segments.some((entry) => entry.speaker === speakerId)) {
-        throw personError("line_not_found");
-      }
-      const existingProfileId = this._existingProfileId(target);
-      this.database.setSpeakerMapping(
-        noteId,
-        speakerId,
-        target.isSelf ? null : existingProfileId,
-        target.name
-      );
-      const lockedElsewhere = (entry) =>
-        Boolean(
-          (entry.speakerLocked || entry.speakerLockSource === "user") &&
-          entry.speakerName &&
-          !sameName(entry.speakerName, target.name)
-        );
-      const named = segments.filter(
-        (entry) => entry.speaker === speakerId && !lockedElsewhere(entry)
-      );
-      const next = segments.map((entry) =>
-        named.includes(entry) ? lockToName(entry, target.name) : entry
-      );
-      this._writeTranscript(noteId, next);
-      const result = await this.voiceClips.confirm({
-        noteId,
-        person: { ...target, displayName: target.name, profileId: existingProfileId },
-        scope: "speaker",
-        lines: named.map(asLine),
-        otherLines: [
-          ...otherLines(speakerId),
-          ...segments
-            .filter((entry) => entry.speaker === speakerId && lockedElsewhere(entry))
-            .map(asLine),
-        ],
-      });
-      const profileId = result?.profileId ?? existingProfileId;
-      if (profileId != null && !target.isSelf && existingProfileId == null) {
-        this.database.setSpeakerMapping(noteId, speakerId, profileId, target.name);
-      }
-      if (profileId != null && person.email) {
-        this.voice.claimEmailRejections(person.email, profileId);
-      }
-      return { success: true, profileId, clipIds: result?.clipIds ?? [] };
-    }
-
-    const index = segments.findIndex((entry) => lineKey(entry) === suggestion.lineKey);
-    if (index < 0) throw personError("line_not_found");
+  async _answerLine(ctx, person, suggestion, { answer, target, guess, segments, index }) {
+    const { noteId, lineKey: key } = suggestion;
     const segment = segments[index];
     const next = [...segments];
     next[index] = { ...lockToName(segment, target.name), speakerReviewed: true };
     this._writeTranscript(noteId, next);
+    const record = emptyRecord(noteId, key);
+    record.previousSegment = segment;
     const existingProfileId = this._existingProfileId(target);
-    const result = await this.voiceClips.confirm({
-      noteId,
-      person: { ...target, displayName: target.name, profileId: existingProfileId },
-      scope: "line",
-      lines: [asLine(segment)],
-      otherLines: otherLines(null).filter((_, position) => position !== index),
-    });
+    const clipPerson = { ...target, displayName: target.name, profileId: existingProfileId };
+    const result =
+      this._confirmWithVoiceprint(ctx, noteId, segment, clipPerson) ??
+      (await this.voiceClips.confirm({
+        noteId,
+        person: clipPerson,
+        scope: "line",
+        lines: [asLine(segment)],
+        otherLines: segments.filter((_, position) => position !== index).map(asLine),
+      }));
     const profileId = result?.profileId ?? existingProfileId;
-    const appProfileId =
-      suggestion.appProfileId ??
-      (sameName(suggestion.appLabel, target.name) && profileId != null ? profileId : null);
-    this.voice.addReview({
-      noteId,
-      lineKey: suggestion.lineKey,
-      appProfileId,
-      appLabel: suggestion.appLabel ?? null,
-      appConfidence: suggestion.certainty,
-      answerProfileId: profileId,
-      answerLabel: target.name,
-    });
+    record.clipIds = result?.clipIds ?? [];
+    if (!isSamePerson(person, target, profileId, answer)) {
+      record.rejectionIds = this._reject(person, noteId, { lineKey: key });
+    }
+    if (suggestion.kind === "line") {
+      record.previousReview = this.voice.getReview(noteId, key);
+      record.reviewed = true;
+      this.voice.addReview({
+        noteId,
+        lineKey: key,
+        appProfileId: guess?.profileId ?? null,
+        appLabel: guess?.name ?? null,
+        appConfidence: guess?.score ?? null,
+        answerProfileId: profileId,
+        answerLabel: target.name,
+      });
+    }
     if (profileId != null && answer === "yes" && person.email) {
       this.voice.claimEmailRejections(person.email, profileId);
     }
-    return { success: true, profileId, clipIds: result?.clipIds ?? [] };
+    const openGroup =
+      suggestion.kind === "sample" ? this._openGroup(noteId, segment, target) : null;
+    return {
+      success: true,
+      profileId,
+      clipIds: record.clipIds,
+      undoId: this._remember(record),
+      ...(openGroup ? { openGroup } : {}),
+    };
   }
 
-  _profileIdForLabel(label) {
-    const name = String(label || "").trim();
-    if (!name) return null;
-    if (sameName(name, YOU)) return this.voice.getSelfProfile()?.id ?? null;
-    return this.database._findSpeakerProfile(name, null, null)?.id ?? null;
+  _openGroup(noteId, segment, target) {
+    if (!segment.speaker) return null;
+    const mapping = this.db
+      .prepare(
+        "SELECT speaker_id, profile_id, display_name FROM speaker_mappings WHERE note_id = ? AND speaker_id = ?"
+      )
+      .get(noteId, segment.speaker);
+    const name = resolvedName(segment, new Map(mapping ? [[segment.speaker, mapping]] : []));
+    if (!name || sameName(name, target.name)) return null;
+    return { noteId, speakerId: segment.speaker };
   }
 
-  recordReview({
-    noteId,
-    line,
-    appProfileId = null,
-    appLabel = null,
-    appConfidence = null,
-    answer,
-  }) {
+  _answerClip(person, suggestion, answer) {
+    const clip = Number.isInteger(suggestion.clipId) ? this.voice.getClip(suggestion.clipId) : null;
+    if (!clip) {
+      this.invalidate();
+      throw personError("clip_not_found");
+    }
+    if (clip.note_id != null && this.isNoteRecording(clip.note_id)) throw personError("recording");
+    const record = emptyRecord(clip.note_id);
+    if (answer === "not") {
+      this.voiceClips.removeClip(clip.id);
+      record.removedClip = clip;
+      return { success: true, clipIds: [], undoId: this._remember(record) };
+    }
+    const target = this._resolveTarget(person, answer);
+    if (!target) throw personError("bad_answer");
+    const profileId = answer === "yes" ? clip.profile_id : this._clipTargetProfileId(target, clip);
+    if (profileId == null) throw personError("no_voice");
+    if (!this.voice.verifyClip(clip.id, { profileId })) {
+      this.invalidate();
+      throw personError("clip_not_found");
+    }
+    if (profileId !== clip.profile_id) {
+      this.voiceClips.refreshProfileVoice(profileId);
+      this.voiceClips.refreshProfileVoice(clip.profile_id);
+    }
+    record.clipChange = {
+      clipId: clip.id,
+      previousProfileId: clip.profile_id,
+      previousVerified: clip.verified ?? null,
+    };
+    return { success: true, profileId, clipIds: [clip.id], undoId: this._remember(record) };
+  }
+
+  _clipTargetProfileId(target, clip) {
+    const existing = this._existingProfileId(target);
+    if (existing != null) return existing;
+    const embedding = toFloat32(clip.embedding);
+    if (!embedding) return null;
+    return (
+      this.voiceClips.ensureProfile({ ...target, displayName: target.name }, embedding)?.id ?? null
+    );
+  }
+
+  _restoreSegment(record) {
+    const { segments } = this._readTranscript(record.noteId);
+    const at = segments.findIndex((entry) => lineKey(entry) === record.lineKey);
+    if (at < 0) throw personError("line_not_found");
+    const next = [...segments];
+    next[at] = record.previousSegment;
+    this._writeTranscript(record.noteId, next);
+  }
+
+  _revertClipChange({ clipId, previousProfileId, previousVerified }) {
+    const clip = this.voice.getClip(clipId);
+    if (!clip) return;
+    this.voice.setClipOwner(clipId, previousProfileId, previousVerified);
+    if (clip.profile_id !== previousProfileId) {
+      this.voiceClips.refreshProfileVoice(previousProfileId);
+      this.voiceClips.refreshProfileVoice(clip.profile_id);
+    }
+  }
+
+  undoAnswer(undoId) {
+    const index = this._undo.findIndex((record) => record.undoId === undoId);
+    if (index < 0) return { success: false, error: "undo_not_found" };
+    const record = this._undo[index];
+    if (record.noteId != null && this.isNoteRecording(record.noteId)) {
+      return { success: false, error: "recording" };
+    }
+    this._undo.splice(index, 1);
+    if (record.removedClip) return { success: false, error: "cannot_undo" };
+    if (record.previousSegment) {
+      try {
+        this._restoreSegment(record);
+      } catch (error) {
+        this.invalidate();
+        return { success: false, error: error.code || error.message };
+      }
+    }
+    for (const clipId of record.clipIds) this.voiceClips.removeClip(clipId);
+    if (record.reviewed) {
+      this.voice.restoreReview(record.noteId, record.lineKey, record.previousReview);
+    }
+    for (const rejectionId of record.rejectionIds) this.voice.deleteRejection(rejectionId);
+    if (record.clipChange) this._revertClipChange(record.clipChange);
+    this.invalidate();
+    return { success: true };
+  }
+
+  recordReview({ noteId, line, answer }) {
     if (!Number.isInteger(noteId) || !line) return { success: false };
     const target = answer?.isSelf
       ? { isSelf: true, name: YOU }
@@ -432,25 +509,24 @@ class PeopleService {
         : target.name
           ? (this.database.linkSpeakerProfile(target.name, target.email, null)?.id ?? null)
           : null;
-    const resolvedAppProfileId =
-      appProfileId ??
-      (target.isSelf && sameName(appLabel, YOU) ? answerProfileId : null) ??
-      (sameName(appLabel, target.name) ? answerProfileId : null) ??
-      this._profileIdForLabel(appLabel);
+    const key = lineKey(line);
+    const guess = this._context().scores.get(`${noteId}|${key}`)?.best ?? null;
     this.voice.addReview({
       noteId,
-      lineKey: lineKey(line),
-      appProfileId: resolvedAppProfileId,
-      appLabel,
-      appConfidence,
+      lineKey: key,
+      appProfileId: guess?.profileId ?? null,
+      appLabel: guess?.name ?? null,
+      appConfidence: guess?.score ?? null,
       answerProfileId,
       answerLabel: target.name || null,
     });
+    this.invalidate();
     return { success: true };
   }
 
   removeClip(clipId) {
     const clip = this.voiceClips.removeClip(clipId);
+    this.invalidate();
     return { success: Boolean(clip) };
   }
 
@@ -469,6 +545,7 @@ class PeopleService {
       .all(person.profileId)
       .map((row) => row.note_id);
     const result = this.database.deleteSpeakerProfile(person.profileId);
+    this.invalidate();
     this.voiceClips.removeFiles(result?.clipFiles ?? []);
     for (const noteId of notes) this.onNoteChanged(noteId, this.database.getNote(noteId));
     return { success: Boolean(result?.deleted) };
@@ -484,6 +561,7 @@ class PeopleService {
       return { success: false, error: "no_voice" };
     }
     const profile = this.database.mergeSpeakerProfilesById(into.profileId, from.profileId);
+    this.invalidate();
     return { success: true, profileId: profile?.id ?? into.profileId };
   }
 

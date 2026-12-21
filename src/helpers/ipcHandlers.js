@@ -1347,7 +1347,10 @@ class IPCHandlers {
         recordings: this.meetingRecordings,
         embedder: require("./speakerEmbeddings"),
         isBusy: () => this._activeMeetingNoteId != null || this.voiceClips.isBusy(),
-        onUpdated: () => broadcastToWindows("people-changed"),
+        onUpdated: () => {
+          this._peopleService?.invalidate();
+          broadcastToWindows("people-changed");
+        },
       });
     }
     return this._lineVoiceprints;
@@ -1386,7 +1389,10 @@ class IPCHandlers {
         : 0;
       const liveNoteIds = this.databaseManager.getAllNoteIds?.() ?? null;
       const orphans = liveNoteIds ? this.meetingRecordings.deleteOrphans(liveNoteIds) : 0;
-      if (deleted > 0 || orphans > 0) broadcastToWindows("people-changed");
+      if (deleted > 0 || orphans > 0) {
+        this._peopleService?.invalidate();
+        broadcastToWindows("people-changed");
+      }
       this.databaseManager.voice.deleteLineVoiceprints({
         keepRecordingIds: this.meetingRecordings.listAll().map((manifest) => manifest.id),
       });
@@ -1400,6 +1406,7 @@ class IPCHandlers {
       this.meetingRecordings.setTimeline(recordingId, timeline);
       if (noteId != null) await this.voiceClips.processPending(noteId);
       await this.meetingRecordings.finalize(recordingId);
+      this._peopleService?.invalidate();
       broadcastToWindows("people-changed");
       if (noteId != null) broadcastToWindows("meeting-recording-ready", { noteId, recordingId });
       void this.lineVoiceprints.enqueue(noteId, recordingId);
@@ -14431,8 +14438,11 @@ class IPCHandlers {
       });
 
     peopleCall("people-list", () => ({ success: true, people: this.peopleService.list() }));
-    peopleCall("people-get", (_event, key) => {
-      const person = this.peopleService.get(String(key || ""));
+    peopleCall("people-get", (_event, key, options) => {
+      const person = this.peopleService.get(
+        String(key || ""),
+        options && typeof options === "object" ? options : {}
+      );
       return person ? { success: true, person } : { success: false, error: "person_not_found" };
     });
     peopleCall("people-answer-suggestion", async (_event, request = {}) => {

@@ -2847,7 +2847,10 @@ declare global {
       ) => Promise<{ success: boolean }>;
 
       peopleList?: () => Promise<PeopleResult & { people?: PersonSummary[] }>;
-      peopleGet?: (key: string) => Promise<PeopleResult & { person?: PersonDetail }>;
+      peopleGet?: (
+        key: string,
+        options?: { recentGroupKeys?: string[] }
+      ) => Promise<PeopleResult & { person?: PersonDetail }>;
       peopleAnswerSuggestion?: (request: {
         key: string;
         suggestion: VoiceSuggestion;

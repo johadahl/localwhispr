@@ -12,6 +12,8 @@ const { getFFmpegPath } = require("../../src/helpers/ffmpegUtils");
 const { MeetingRecordings } = require("../../src/helpers/meetingRecordings.js");
 const { VoiceClipService } = require("../../src/helpers/voiceClips.js");
 const { PeopleService } = require("../../src/helpers/peopleService.js");
+const { lineKey } = require("../../src/helpers/peopleDirectory.js");
+const { reviewScore, toFloat32 } = require("../../src/helpers/voiceMatcher.js");
 const { createSpeakerSqlite } = require("./harness/sqliteAdapter.js");
 
 const ffmpegAvailable = (() => {
@@ -67,7 +69,11 @@ const toBuffer = (vector) => Buffer.from(vector.buffer, vector.byteOffset, vecto
 
 async function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ow-people-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let voiceClips = null;
+  t.after(async () => {
+    await voiceClips?.whenIdle();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
   const { raw, db } = createSpeakerSqlite(t);
   const database = Object.create(DatabaseManager.prototype);
   database.db = db;
@@ -115,7 +121,7 @@ async function setup(t) {
   });
   const transcript = [
     line(0.2, 3.8, "speaker_0", "Yes I posted the link in the chat"),
-    line(4.2, 7.8, "speaker_1", "Thanks, I will read it after lunch"),
+    line(4.2, 7.8, "speaker_1", "Thanks, I will read it right after lunch"),
     line(10.2, 13.8, "speaker_0", "Then we can decide on Friday"),
     line(14.2, 17.8, "speaker_1", "Friday works for me as well"),
   ];
@@ -142,7 +148,7 @@ async function setup(t) {
     .run(toBuffer(LOW), EMBEDDING_VERSION, toBuffer(HIGH), EMBEDDING_VERSION);
   recordings.setTimeline(recordingId, { startMs: T0 });
   await recordings.finalize(recordingId);
-  const voiceClips = new VoiceClipService({
+  voiceClips = new VoiceClipService({
     database,
     recordings,
     embedder: stubEmbedder,
@@ -164,11 +170,85 @@ async function setup(t) {
     service,
     voiceClips,
     tomasId,
+    recordingId,
     changed,
     transcriptOf,
     setRecording: (id) => {
       recordingNote = id;
     },
+  };
+}
+
+const mix = (...weights) => {
+  const vector = new Float32Array(EMBEDDING_DIM);
+  weights.forEach((weight, index) => {
+    vector[index] = weight;
+  });
+  const norm = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+  return vector.map((value) => value / norm);
+};
+
+function addClip(database, profileId, vector, extra = {}) {
+  return database.voice.addClip({
+    profileId,
+    noteId: 99,
+    recordingId: "elsewhere",
+    source: "system",
+    startMs: 0,
+    endMs: 3000,
+    filePath: "/nowhere/clip.ogg",
+    embedding: toBuffer(vector),
+    embeddingVersion: EMBEDDING_VERSION,
+    origin: "line",
+    ...extra,
+  });
+}
+
+function addProfile(raw, name, email, vector) {
+  return Number(
+    raw
+      .prepare(
+        "INSERT INTO speaker_profiles (display_name, email, embedding, embedding_version) VALUES (?, ?, ?, ?)"
+      )
+      .run(name, email, toBuffer(vector), EMBEDDING_VERSION).lastInsertRowid
+  );
+}
+
+function addVoiceprint(fixture, timestamp, vector) {
+  const segment = fixture.transcriptOf().find((entry) => entry.timestamp === timestamp);
+  fixture.database.voice.upsertLineVoiceprint({
+    noteId: 1,
+    recordingId: fixture.recordingId,
+    lineKey: lineKey(segment),
+    source: segment.source,
+    startMs: T0 + segment.timestamp * 1000,
+    endMs: T0 + segment.endTimestamp * 1000,
+    words: segment.text.split(/\s+/).length,
+    speechMs: (segment.endTimestamp - segment.timestamp) * 1000,
+    embedding: toBuffer(vector),
+    version: EMBEDDING_VERSION,
+  });
+}
+
+async function setupVoices(t) {
+  const fixture = await setup(t);
+  addClip(fixture.database, fixture.tomasId, mix(1));
+  const ingvarId = addProfile(fixture.raw, "Ingvar", "ingvar@example.com", mix(0, 1));
+  addClip(fixture.database, ingvarId, mix(0, 1));
+  addVoiceprint(fixture, 0.2, mix(0.2, 1));
+  addVoiceprint(fixture, 10.2, mix(0.5, 0, 0.866));
+  return { ...fixture, ingvarId };
+}
+
+const cardAt = (person, timestamp) =>
+  person.suggestions.find((entry) => entry.line.timestamp === timestamp);
+
+function snapshot({ raw, transcriptOf }) {
+  return {
+    transcript: transcriptOf(),
+    clips: raw.prepare("SELECT id, profile_id, verified FROM voice_clips ORDER BY id").all(),
+    reviews: raw.prepare("SELECT * FROM voice_reviews ORDER BY id").all(),
+    rejections: raw.prepare("SELECT * FROM voice_rejections ORDER BY id").all(),
   };
 }
 
@@ -185,31 +265,37 @@ test("an existing person and the meeting's invitees are listed", { skip }, async
   assert.equal(tomas.suggestionCount, 2);
   const kim = people.find((person) => person.name === "Kim");
   assert.equal(kim.state, "none");
-  assert.equal(kim.suggestionCount, 1);
+  assert.equal(kim.suggestionCount, 2);
 });
 
 test(
   "It's Tomas fixes the line, makes a clip and counts as a right review",
   { skip },
   async (t) => {
-    const { service, tomasId, transcriptOf, changed, database } = await setup(t);
+    const { service, tomasId, transcriptOf, changed, database, voiceClips } = await setupVoices(t);
     const person = service.get(`p:${tomasId}`);
-    const suggestion = person.suggestions.find((entry) => entry.line.timestamp === 0.2);
+    const suggestion = cardAt(person, 10.2);
+    assert.equal(suggestion.tier, 3);
+    assert.equal(suggestion.voiceGuess.profileId, tomasId);
     const result = await service.answer({ key: person.key, suggestion, answer: "yes" });
     assert.equal(result.success, true);
     assert.equal(result.clipIds.length, 1);
-    const [first] = transcriptOf();
-    assert.equal(first.speakerName, "Tomas");
-    assert.equal(first.speakerReviewed, true);
-    assert.equal(first.speakerLockSource, "user");
+    assert.equal(typeof result.undoId, "string");
+    const third = transcriptOf()[2];
+    assert.equal(third.speakerName, "Tomas");
+    assert.equal(third.speakerReviewed, true);
+    assert.equal(third.speakerLockSource, "user");
     assert.deepEqual(changed, [1]);
+    await voiceClips.whenIdle();
     const after = service.get(`p:${tomasId}`);
-    assert.equal(after.clipCount, 1);
-    assert.equal(after.clips[0].noteTitle, "Weekly");
+    assert.equal(after.clipCount, 2);
+    const clip = after.clips.find((entry) => entry.id === result.clipIds[0]);
+    assert.equal(clip.noteTitle, "Weekly");
+    assert.equal(clip.verified, true);
     assert.equal(after.review.right, 1);
     assert.equal(after.review.wrong, 0);
-    assert.ok(!after.suggestions.some((entry) => entry.line.timestamp === 0.2));
-    const audio = service.readClip(after.clips[0].id);
+    assert.ok(!cardAt(after, 10.2));
+    const audio = service.readClip(clip.id);
     assert.equal(audio.mimeType, "audio/ogg");
     assert.ok(audio.data.length > 0);
     assert.equal(database.voice.allReviews().length, 1);
@@ -217,87 +303,326 @@ test(
 );
 
 test("Not Tomas is remembered and counts as a wrong review", { skip }, async (t) => {
-  const { service, tomasId } = await setup(t);
+  const { service, tomasId } = await setupVoices(t);
   const person = service.get(`p:${tomasId}`);
-  const suggestion = person.suggestions.find((entry) => entry.line.timestamp === 10.2);
+  const suggestion = cardAt(person, 10.2);
   await service.answer({ key: person.key, suggestion, answer: "not" });
   const after = service.get(`p:${tomasId}`);
-  assert.ok(!after.suggestions.some((entry) => entry.line.timestamp === 10.2));
+  assert.ok(!cardAt(after, 10.2));
   assert.equal(after.review.wrong, 1);
-  assert.equal(after.clipCount, 0);
+  assert.equal(after.clipCount, 1);
+});
+
+test("a yes on a tier-1 line scores right for the voice guess", { skip }, async (t) => {
+  const { service, ingvarId, tomasId, database, transcriptOf, voiceClips } = await setupVoices(t);
+  const ingvar = service.get(`p:${ingvarId}`);
+  const card = cardAt(ingvar, 0.2);
+  assert.equal(card.kind, "line");
+  assert.equal(card.tier, 1);
+  assert.equal(card.named.name, "Tomas");
+  assert.equal(card.voiceGuess.profileId, ingvarId);
+  const result = await service.answer({ key: ingvar.key, suggestion: card, answer: "yes" });
+  assert.equal(result.profileId, ingvarId);
+  assert.equal(result.clipIds.length, 1);
+  const clip = database.voice.getClip(result.clipIds[0]);
+  assert.equal(clip.start_ms, T0 + 200);
+  assert.equal(clip.end_ms, T0 + 3800);
+  assert.deepEqual(Array.from(toFloat32(clip.embedding)), Array.from(mix(0.2, 1)));
+  assert.equal(transcriptOf()[0].speakerName, "Ingvar");
+  const reviews = database.voice.allReviews();
+  assert.equal(reviewScore(reviews, ingvarId).right, 1);
+  assert.equal(reviewScore(reviews, tomasId).lines, 0);
+  await voiceClips.whenIdle();
+  assert.ok(fs.statSync(clip.file_path).size > 0);
 });
 
 test(
-  "confirming an invitee's speaker names it and gives them their first clips",
+  "the alternative answer saves a clip for that person and rejects the line for this one",
   { skip },
   async (t) => {
-    const { service, transcriptOf, raw } = await setup(t);
-    const kim = service.list().find((person) => person.name === "Kim");
-    const [suggestion] = service.get(kim.key).suggestions;
-    assert.equal(suggestion.kind, "speaker");
-    assert.equal(suggestion.lineCount, 2);
-    const result = await service.answer({ key: kim.key, suggestion, answer: "yes" });
-    assert.equal(result.clipIds.length, 2);
-    const mapping = raw
-      .prepare("SELECT * FROM speaker_mappings WHERE note_id = 1 AND speaker_id = 'speaker_1'")
-      .get();
-    assert.equal(mapping.display_name, "Kim");
-    assert.equal(mapping.profile_id, result.profileId);
-    const profile = raw
-      .prepare("SELECT * FROM speaker_profiles WHERE id = ?")
-      .get(result.profileId);
-    assert.equal(profile.email, "kim@example.com");
-    assert.ok(
-      transcriptOf()
-        .filter((segment) => segment.speaker === "speaker_1")
-        .every((segment) => segment.speakerName === "Kim" && segment.speakerLocked)
-    );
-    const listed = service.list().find((person) => person.name === "Kim");
-    assert.equal(listed.key, `p:${result.profileId}`);
-    assert.equal(listed.state, "learning");
-    assert.equal(listed.suggestionCount, 2);
+    const { service, ingvarId, tomasId, database, transcriptOf } = await setupVoices(t);
+    const ingvar = service.get(`p:${ingvarId}`);
+    const card = cardAt(ingvar, 0.2);
+    assert.equal(card.alternative.name, "Tomas");
+    assert.equal(card.alternative.profileId, tomasId);
+    const result = await service.answer({
+      key: ingvar.key,
+      suggestion: card,
+      answer: card.alternative,
+    });
+    assert.equal(result.profileId, tomasId);
+    assert.equal(database.voice.getClip(result.clipIds[0]).profile_id, tomasId);
+    assert.equal(transcriptOf()[0].speakerName, "Tomas");
+    assert.equal(database.voice.isRejected([`p:${ingvarId}`], 1, { lineKey: card.lineKey }), true);
+    assert.equal(reviewScore(database.voice.allReviews(), ingvarId).wrong, 1);
+    assert.ok(!cardAt(service.get(`p:${ingvarId}`), 0.2));
   }
 );
 
-test(
-  "a line the user gave someone else stays theirs and never becomes the speaker's clip",
-  { skip },
-  async (t) => {
-    const { service, transcriptOf, raw, voiceClips } = await setup(t);
-    const transcript = transcriptOf().map((segment) =>
-      segment.timestamp === 14.2
-        ? { ...segment, speakerName: "Alice", speakerLocked: true, speakerLockSource: "user" }
-        : segment
-    );
-    raw.prepare("UPDATE notes SET transcript = ? WHERE id = 1").run(JSON.stringify(transcript));
-    const kim = service.list().find((person) => person.name === "Kim");
-    const [suggestion] = service.get(kim.key).suggestions;
-    assert.equal(suggestion.lineCount, 1);
-    const result = await service.answer({ key: kim.key, suggestion, answer: "yes" });
-    assert.deepEqual(
-      voiceClips.voice.listClips(result.profileId).map((clip) => clip.start_ms - T0),
-      [4200]
-    );
-    const alice = transcriptOf().find((segment) => segment.timestamp === 14.2);
-    assert.equal(alice.speakerName, "Alice");
-  }
-);
-
-test("Someone else moves the line to that person", { skip }, async (t) => {
-  const { service, tomasId, transcriptOf } = await setup(t);
-  const person = service.get(`p:${tomasId}`);
-  const suggestion = person.suggestions.find((entry) => entry.line.timestamp === 10.2);
-  const result = await service.answer({
-    key: person.key,
-    suggestion,
-    answer: { name: "Olle", email: "olle@example.com" },
-  });
+test("a tier-0 yes confirms one line and never renames the group", { skip }, async (t) => {
+  const { service, tomasId, raw, transcriptOf, database } = await setup(t);
+  const kim = service.list().find((person) => person.name === "Kim");
+  const card = service.get(kim.key).suggestions.find((entry) => entry.speakerId === "speaker_0");
+  assert.equal(card.kind, "sample");
+  assert.equal(card.tier, 0);
+  const result = await service.answer({ key: kim.key, suggestion: card, answer: "yes" });
   assert.equal(result.clipIds.length, 1);
-  assert.equal(transcriptOf()[2].speakerName, "Olle");
+  const mapping = raw
+    .prepare("SELECT * FROM speaker_mappings WHERE note_id = 1 AND speaker_id = 'speaker_0'")
+    .get();
+  assert.equal(mapping.profile_id, tomasId);
+  assert.equal(mapping.display_name, "Tomas");
+  const transcript = transcriptOf();
+  assert.equal(transcript[0].speakerName, "Kim");
+  assert.equal(transcript[0].speakerReviewed, true);
+  assert.equal(transcript[2].speakerName, undefined);
+  assert.equal(database.voice.allReviews().length, 0);
+  const listed = service.list().find((person) => person.name === "Kim");
+  assert.equal(listed.key, `p:${result.profileId}`);
+});
+
+test("a tier-0 yes on someone else's group returns openGroup", { skip }, async (t) => {
+  const { service } = await setup(t);
+  const kim = service.list().find((person) => person.name === "Kim");
+  const cards = service.get(kim.key).suggestions;
+  const named = cards.find((entry) => entry.speakerId === "speaker_0");
+  const unnamed = cards.find((entry) => entry.speakerId === "speaker_1");
+  const first = await service.answer({ key: kim.key, suggestion: named, answer: "yes" });
+  assert.deepEqual(first.openGroup, { noteId: 1, speakerId: "speaker_0" });
+  const kimKey = `p:${first.profileId}`;
+  const second = await service.answer({ key: kimKey, suggestion: unnamed, answer: "yes" });
+  assert.equal(second.openGroup, undefined);
+});
+
+test("a tier-0 answer with someone else rejects the line, not the group", { skip }, async (t) => {
+  const { service, tomasId, database } = await setup(t);
+  const kim = service.list().find((person) => person.name === "Kim");
+  const card = service.get(kim.key).suggestions.find((entry) => entry.speakerId === "speaker_0");
+  const result = await service.answer({
+    key: kim.key,
+    suggestion: card,
+    answer: { name: "Tomas", profileId: tomasId, email: "tomas@example.com" },
+  });
+  assert.equal(result.openGroup, undefined);
+  assert.equal(result.profileId, tomasId);
+  const rejections = database.voice.allRejections();
+  assert.equal(rejections.length, 1);
+  assert.equal(rejections[0].line_key, card.lineKey);
+  assert.equal(rejections[0].speaker_id, null);
+});
+
+test("unverified clip yes verifies, person answer moves, not removes", { skip }, async (t) => {
+  const { service, tomasId, database, recordingId, raw } = await setup(t);
+  const range = (from, to) => ({
+    noteId: 1,
+    recordingId,
+    startMs: T0 + from,
+    endMs: T0 + to,
+    origin: "speaker",
+  });
+  const kept = addClip(database, tomasId, mix(1), range(200, 3800)).id;
+  const moved = addClip(database, tomasId, mix(1, 0.1), range(4200, 7800)).id;
+  const removed = addClip(database, tomasId, mix(1, 0.2), range(10200, 13800)).id;
+  const person = service.get(`p:${tomasId}`);
+  assert.deepEqual(
+    person.clips.map((clip) => clip.verified),
+    [false, false, false]
+  );
+  const card = (clipId) =>
+    service.get(`p:${tomasId}`).suggestions.find((entry) => entry.clipId === clipId);
+  assert.equal(card(kept).kind, "clip");
+  await service.answer({ key: person.key, suggestion: card(kept), answer: "yes" });
+  assert.equal(database.voice.getClip(kept).verified, 1);
+  const move = await service.answer({
+    key: person.key,
+    suggestion: card(moved),
+    answer: { name: "Kim", email: "kim@example.com" },
+  });
+  const kimProfile = raw.prepare("SELECT * FROM speaker_profiles WHERE display_name = 'Kim'").get();
+  assert.equal(kimProfile.email, "kim@example.com");
+  assert.equal(move.profileId, kimProfile.id);
+  assert.equal(database.voice.getClip(moved).profile_id, kimProfile.id);
+  assert.equal(database.voice.getClip(moved).verified, 1);
+  await service.answer({ key: person.key, suggestion: card(removed), answer: "not" });
+  assert.equal(database.voice.getClip(removed), null);
   const after = service.get(`p:${tomasId}`);
-  assert.equal(after.review.wrong, 1);
-  const olle = service.list().find((entry) => entry.name === "Olle");
-  assert.equal(olle.clipCount, 1);
+  assert.deepEqual(
+    after.clips.map((clip) => [clip.id, clip.verified]),
+    [[kept, true]]
+  );
+  assert.ok(!after.suggestions.some((entry) => entry.kind === "clip"));
+  assert.equal(database.voice.allReviews().length, 0);
+});
+
+test("a clip answer for a clip that is gone writes nothing", { skip }, async (t) => {
+  const { service, tomasId, database, recordingId } = await setup(t);
+  const clip = addClip(database, tomasId, mix(1), {
+    noteId: 1,
+    recordingId,
+    startMs: T0 + 200,
+    endMs: T0 + 3800,
+    origin: "speaker",
+  });
+  const person = service.get(`p:${tomasId}`);
+  const card = person.suggestions.find((entry) => entry.clipId === clip.id);
+  database.voice.deleteClip(clip.id);
+  await assert.rejects(
+    service.answer({
+      key: person.key,
+      suggestion: card,
+      answer: { name: "Kim", email: "kim@example.com" },
+    }),
+    { code: "clip_not_found" }
+  );
+  assert.equal(database.voice.allClips().length, 0);
+});
+
+test("moving a person's last clip forgets their voice", { skip }, async (t) => {
+  const { service, tomasId, database, recordingId, raw } = await setup(t);
+  const clip = addClip(database, tomasId, mix(1), {
+    noteId: 1,
+    recordingId,
+    startMs: T0 + 200,
+    endMs: T0 + 3800,
+    origin: "speaker",
+  });
+  const person = service.get(`p:${tomasId}`);
+  const card = person.suggestions.find((entry) => entry.clipId === clip.id);
+  await service.answer({
+    key: person.key,
+    suggestion: card,
+    answer: { name: "Kim", email: "kim@example.com" },
+  });
+  const tomas = raw.prepare("SELECT * FROM speaker_profiles WHERE id = ?").get(tomasId);
+  assert.equal(tomas.embedding_version, 0);
+});
+
+test("answer on an edited line fails cleanly", { skip }, async (t) => {
+  const fixture = await setup(t);
+  const { service, tomasId, raw, transcriptOf } = fixture;
+  const person = service.get(`p:${tomasId}`);
+  const card = cardAt(person, 0.2);
+  const edited = transcriptOf().map((segment) =>
+    segment.timestamp === 0.2 ? { ...segment, text: "Yes I posted it" } : segment
+  );
+  raw.prepare("UPDATE notes SET transcript = ? WHERE id = 1").run(JSON.stringify(edited));
+  const before = snapshot(fixture);
+  for (const answer of ["yes", "not", { name: "Kim", email: "kim@example.com" }]) {
+    await assert.rejects(service.answer({ key: person.key, suggestion: card, answer }), {
+      code: "line_not_found",
+    });
+  }
+  assert.deepEqual(snapshot(fixture), before);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM speaker_profiles").get().n, 1);
+  assert.ok(
+    !service.get(`p:${tomasId}`).suggestions.some((entry) => entry.lineKey === card.lineKey)
+  );
+});
+
+test("undo restores the transcript line, clip, review and rejection", { skip }, async (t) => {
+  const fixture = await setupVoices(t);
+  const { service, ingvarId, database, voiceClips, changed } = fixture;
+  const before = snapshot(fixture);
+  const ingvar = service.get(`p:${ingvarId}`);
+  const card = cardAt(ingvar, 0.2);
+  const result = await service.answer({
+    key: ingvar.key,
+    suggestion: card,
+    answer: card.alternative,
+  });
+  const file = database.voice.getClip(result.clipIds[0]).file_path;
+  assert.notDeepEqual(snapshot(fixture), before);
+  assert.deepEqual(service.undoAnswer(result.undoId), { success: true });
+  assert.deepEqual(snapshot(fixture), before);
+  assert.deepEqual(changed, [1, 1]);
+  await voiceClips.whenIdle();
+  assert.equal(fs.existsSync(file), false);
+  assert.ok(cardAt(service.get(`p:${ingvarId}`), 0.2));
+  assert.deepEqual(service.undoAnswer(result.undoId), {
+    success: false,
+    error: "undo_not_found",
+  });
+});
+
+test("undo puts back the review an answer replaced", { skip }, async (t) => {
+  const fixture = await setupVoices(t);
+  const { service, tomasId, database, transcriptOf } = fixture;
+  const person = service.get(`p:${tomasId}`);
+  const card = cardAt(person, 10.2);
+  service.recordReview({
+    noteId: 1,
+    line: transcriptOf()[2],
+    answer: { name: "Kim", email: "kim@example.com" },
+  });
+  const before = snapshot(fixture);
+  const result = await service.answer({ key: person.key, suggestion: card, answer: "not" });
+  assert.equal(database.voice.allReviews().length, 1);
+  assert.notDeepEqual(snapshot(fixture), before);
+  assert.equal(service.undoAnswer(result.undoId).success, true);
+  assert.deepEqual(snapshot(fixture), before);
+});
+
+test("undo reverts a clip move and can't bring back a removed clip", { skip }, async (t) => {
+  const { service, tomasId, database, recordingId } = await setup(t);
+  const range = (from, to) => ({
+    noteId: 1,
+    recordingId,
+    startMs: T0 + from,
+    endMs: T0 + to,
+    origin: "speaker",
+  });
+  const moved = addClip(database, tomasId, mix(1), range(200, 3800)).id;
+  const removed = addClip(database, tomasId, mix(1, 0.2), range(10200, 13800)).id;
+  const card = (clipId) =>
+    service.get(`p:${tomasId}`).suggestions.find((entry) => entry.clipId === clipId);
+  const move = await service.answer({
+    key: `p:${tomasId}`,
+    suggestion: card(moved),
+    answer: { name: "Kim", email: "kim@example.com" },
+  });
+  assert.deepEqual(service.undoAnswer(move.undoId), { success: true });
+  const back = database.voice.getClip(moved);
+  assert.equal(back.profile_id, tomasId);
+  assert.equal(back.verified, null);
+  const gone = await service.answer({
+    key: `p:${tomasId}`,
+    suggestion: card(removed),
+    answer: "not",
+  });
+  assert.deepEqual(service.undoAnswer(gone.undoId), { success: false, error: "cannot_undo" });
+});
+
+test("recent answers' groups are passed to the queue", { skip }, async (t) => {
+  const { service } = await setup(t);
+  const kim = service.list().find((person) => person.name === "Kim");
+  const plain = service.get(kim.key).suggestions.map((entry) => entry.speakerId);
+  assert.deepEqual(plain, ["speaker_0", "speaker_1"]);
+  const seeded = service
+    .get(kim.key, { recentGroupKeys: ["1|speaker_0", "1|speaker_0"] })
+    .suggestions.map((entry) => entry.speakerId);
+  assert.deepEqual(seeded, ["speaker_1", "speaker_0"]);
+});
+
+test("the context is built once until something changes", { skip }, async (t) => {
+  const fixture = await setupVoices(t);
+  const { service, ingvarId, database } = fixture;
+  let builds = 0;
+  const lineVoiceprints = database.voice.lineVoiceprints.bind(database.voice);
+  database.voice.lineVoiceprints = (version) => {
+    builds += 1;
+    return lineVoiceprints(version);
+  };
+  service.get(`p:${ingvarId}`);
+  service.get(`p:${ingvarId}`);
+  service.list();
+  assert.equal(builds, 1);
+  service.invalidate();
+  service.get(`p:${ingvarId}`);
+  assert.equal(builds, 2);
+  assert.equal(cardAt(service.get(`p:${ingvarId}`), 14.2), undefined);
+  addVoiceprint(fixture, 14.2, mix(0, 1, 0.1));
+  assert.ok(cardAt(service.get(`p:${ingvarId}`), 14.2));
+  assert.equal(builds, 3);
 });
 
 test("a note that is still recording can't be changed from People", { skip }, async (t) => {
@@ -345,21 +670,33 @@ test("the recording info says when the recording is deleted", { skip }, async (t
   assert.equal(info.recordings[0].expiresAt, T0 + 30 * 24 * 60 * 60 * 1000);
 });
 
-test(
-  "a line the app called Tomas and the user renamed counts against Tomas",
-  { skip },
-  async (t) => {
-    const { service, tomasId, transcriptOf } = await setup(t);
-    const [first] = transcriptOf();
-    service.recordReview({
-      noteId: 1,
-      line: first,
-      appProfileId: null,
-      appLabel: "Tomas",
-      answer: { name: "Kim", email: "kim@example.com" },
-    });
-    const tomas = service.get(`p:${tomasId}`);
-    assert.equal(tomas.review.wrong, 1);
-    assert.equal(tomas.review.right, 0);
-  }
-);
+test("recordReview uses the voice guess, not the renderer's label", { skip }, async (t) => {
+  const { service, tomasId, ingvarId, transcriptOf, raw } = await setupVoices(t);
+  const [first, second] = transcriptOf();
+  service.recordReview({
+    noteId: 1,
+    line: first,
+    appProfileId: tomasId,
+    appLabel: "Tomas",
+    appConfidence: 0.9,
+    answer: { name: "Ingvar", profileId: ingvarId },
+  });
+  const review = raw.prepare("SELECT * FROM voice_reviews WHERE line_key = ?").get(lineKey(first));
+  assert.equal(review.app_profile_id, ingvarId);
+  assert.equal(review.app_label, "Ingvar");
+  assert.ok(review.app_confidence > 0.9);
+  assert.equal(service.get(`p:${ingvarId}`).review.right, 1);
+  assert.equal(service.get(`p:${tomasId}`).review.lines, 0);
+  service.recordReview({
+    noteId: 1,
+    line: second,
+    appProfileId: tomasId,
+    appLabel: "Tomas",
+    answer: { name: "Kim", email: "kim@example.com" },
+  });
+  const unscored = raw
+    .prepare("SELECT * FROM voice_reviews WHERE line_key = ?")
+    .get(lineKey(second));
+  assert.equal(unscored.app_profile_id, null);
+  assert.equal(service.get(`p:${tomasId}`).review.lines, 0);
+});

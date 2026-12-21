@@ -326,9 +326,17 @@ class VoiceStore {
 
   verifyClip(id, { profileId = null } = {}) {
     this.db
-      .prepare("UPDATE voice_clips SET verified = 1, profile_id = COALESCE(?, profile_id) WHERE id = ?")
+      .prepare(
+        "UPDATE voice_clips SET verified = 1, profile_id = COALESCE(?, profile_id) WHERE id = ?"
+      )
       .run(profileId, id);
     return this.getClip(id);
+  }
+
+  setClipOwner(id, profileId, verified) {
+    this.db
+      .prepare("UPDATE voice_clips SET profile_id = ?, verified = ? WHERE id = ?")
+      .run(profileId, verified ?? null, id);
   }
 
   deleteClip(id) {
@@ -399,13 +407,18 @@ class VoiceStore {
 
   addRejection({ personKey, profileId = null, noteId = null, lineKey = null, speakerId = null }) {
     const key = personKey ?? (profileId != null ? `p:${profileId}` : null);
-    if (!key) return;
-    if (this.isRejected([key], noteId, { lineKey, speakerId, exact: true })) return;
-    this.db
+    if (!key) return null;
+    if (this.isRejected([key], noteId, { lineKey, speakerId, exact: true })) return null;
+    const info = this.db
       .prepare(
         "INSERT INTO voice_rejections (person_key, profile_id, note_id, line_key, speaker_id) VALUES (?, ?, ?, ?, ?)"
       )
       .run(key, profileId, noteId, lineKey, speakerId);
+    return Number(info.lastInsertRowid);
+  }
+
+  deleteRejection(id) {
+    this.db.prepare("DELETE FROM voice_rejections WHERE id = ?").run(id);
   }
 
   isRejected(personKeys, noteId, { lineKey = null, speakerId = null, exact = false } = {}) {
@@ -473,6 +486,41 @@ class VoiceStore {
           Number.isFinite(appConfidence) ? appConfidence : null,
           answerProfileId,
           answerLabel
+        );
+    })();
+  }
+
+  getReview(noteId, lineKey) {
+    return (
+      this.db
+        .prepare("SELECT * FROM voice_reviews WHERE note_id = ? AND line_key = ?")
+        .get(noteId, lineKey) || null
+    );
+  }
+
+  restoreReview(noteId, lineKey, previous) {
+    this.db.transaction(() => {
+      this.db
+        .prepare("DELETE FROM voice_reviews WHERE note_id = ? AND line_key = ?")
+        .run(noteId, lineKey);
+      if (!previous) return;
+      this.db
+        .prepare(
+          `INSERT INTO voice_reviews
+             (id, note_id, line_key, app_profile_id, app_label, app_confidence, answer_profile_id,
+              answer_label, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          previous.id,
+          previous.note_id,
+          previous.line_key,
+          previous.app_profile_id,
+          previous.app_label,
+          previous.app_confidence,
+          previous.answer_profile_id,
+          previous.answer_label,
+          previous.created_at
         );
     })();
   }
