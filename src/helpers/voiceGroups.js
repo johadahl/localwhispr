@@ -1,22 +1,16 @@
+const { emailKey, isHeard, normalizeName, prepareNote } = require("./peopleDirectory");
 const {
-  emailKey,
-  isHeard,
-  lineKey,
-  normalizeName,
-  prepareNote,
-  timedLines,
-} = require("./peopleDirectory");
-const { GROUP_MIN_LINES, HINT_MARGIN, MOVE_AFTER_YES, isUseful, namedOf } = require("./voiceQueue");
+  GROUP_MIN_LINES,
+  HINT_MARGIN,
+  MOVE_AFTER_YES,
+  noteViews,
+  viewUsefulness,
+} = require("./voiceQueue");
 
 const SAMPLE_COUNT = 2;
 const NO_KEYS = new Set();
 
 const sameName = (a, b) => Boolean(a) && normalizeName(a) === normalizeName(b);
-const wordCount = (text) =>
-  String(text ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
 
 function clearPick(score) {
   const best = score?.best;
@@ -33,36 +27,34 @@ function isPerson(named, voice) {
 }
 
 function analyse(note, ctx) {
+  const memo = ctx.analysed?.get(note.id);
+  if (memo && memo.note === note) return memo;
   const noteId = note.id;
-  const manifests = ctx.manifestsByNote?.get(noteId) || [];
-  if (manifests.length === 0) return { note, lines: [] };
-  const mappings = ctx.mappingsByNote?.get(noteId) || new Map();
   const reviewed = ctx.reviewedKeys ? ctx.reviewedKeys(noteId) : NO_KEYS;
   const hasLineClip = ctx.hasLineClip || (() => false);
-  const env = { voices: ctx.voices || [] };
-  const lines = timedLines(note, manifests).map((entry) => {
-    const { seg } = entry;
-    const key = lineKey(seg);
-    const id = `${noteId}|${key}`;
-    const voiceprint = ctx.voiceprintsByLine?.get(id) ?? null;
-    const text = seg.text || "";
-    const speechMs = voiceprint?.speechMs ?? entry.durationMs;
+  const voiceprints = ctx.voiceprintsByLine || new Map();
+  const views = ctx.viewsOf ? ctx.viewsOf(note) : noteViews(note, ctx);
+  const lines = views.map((view) => {
+    const { entry, seg, key } = view;
+    const { useful, speechMs } = viewUsefulness(view, voiceprints);
     return {
       entry,
       seg,
       key,
-      named: namedOf(seg, mappings, env),
+      named: view.named,
       heard: isHeard(seg, {
         reviewed,
         hasLineClip: () =>
           hasLineClip(noteId, entry.manifest.id, seg.source, entry.start, entry.end),
       }),
-      voice: clearPick(ctx.scores?.get(id)),
+      voice: clearPick(ctx.scores?.get(view.id)),
       speechMs,
-      useful: isUseful({ words: voiceprint?.words ?? wordCount(text), speechMs, text }),
+      useful,
     };
   });
-  return { note, lines };
+  const result = { note, lines };
+  ctx.analysed?.set(note.id, result);
+  return result;
 }
 
 function noteLines(noteId, ctx) {

@@ -15910,8 +15910,9 @@ class IPCHandlers {
       try {
         this.meetingRecordings.deleteNote(id);
         this.voiceClips.dropPending(id);
-        broadcastToWindows("people-changed");
         this.databaseManager.voice.deleteLineVoiceprints({ noteId: id });
+        this._peopleService?.invalidate();
+        broadcastToWindows("people-changed");
       } catch (error) {
         debugLogger.warn("Meeting recording delete failed", { error: error.message }, "meeting");
       }

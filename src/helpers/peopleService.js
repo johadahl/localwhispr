@@ -6,9 +6,9 @@ const {
   profileKey,
   resolvedName,
 } = require("./peopleDirectory");
-const { buildPeopleContext } = require("./peopleContext");
+const { PeopleContext } = require("./peopleContext");
 const { cosine, toFloat32 } = require("./voiceMatcher");
-const { queueFor } = require("./voiceQueue");
+const { queueFor, usefulCounts } = require("./voiceQueue");
 const { bucketForLines, groupMismatches, groupVoices, lineHints } = require("./voiceGroups");
 const {
   lineEpochRange,
@@ -123,6 +123,8 @@ class PeopleService {
     this.similarity = similarity;
     this._cache = null;
     this._dirty = true;
+    this._manifestsStale = true;
+    this._builder = null;
     this._undo = [];
   }
 
@@ -136,6 +138,11 @@ class PeopleService {
 
   invalidate() {
     this._dirty = true;
+    this._manifestsStale = true;
+  }
+
+  _touch() {
+    this._dirty = true;
   }
 
   _changeStamp() {
@@ -144,23 +151,70 @@ class PeopleService {
 
   _context() {
     const stamp = this._changeStamp();
-    if (this._cache && !this._dirty && this._cache.stamp === stamp) return this._cache;
-    this._cache = {
-      stamp,
-      ...buildPeopleContext({
+    const retentionDays = this.getRetentionDays();
+    if (
+      this._cache &&
+      !this._dirty &&
+      this._cache.stamp === stamp &&
+      this._cache.retentionDays === retentionDays
+    ) {
+      return this._cache;
+    }
+    if (!this._builder || this._builder.db !== this.db) {
+      this._builder = new PeopleContext({
         db: this.db,
         voice: this.voice,
         recordings: this.recordings,
-        retentionDays: this.getRetentionDays(),
         similarity: this.similarity,
+      });
+      this._manifestsStale = true;
+    }
+    const reloadManifests = this._manifestsStale;
+    this._manifestsStale = false;
+    this._dirty = false;
+    this._cache = {
+      stamp,
+      retentionDays,
+      queues: new Map(),
+      mismatches: new Map(),
+      counts: new Map(),
+      ...this._builder.refresh({
+        retentionDays,
+        reloadManifests,
         isNoteRecording: (noteId) => this.isNoteRecording(noteId),
       }),
     };
-    this._dirty = false;
     return this._cache;
   }
 
-  _summary(person, queue) {
+  _recordingKey(ctx) {
+    return ctx.notes
+      .filter((note) => this.isNoteRecording(note.id))
+      .map((note) => note.id)
+      .join(",");
+  }
+
+  _queue(ctx, person, recentGroupKeys = []) {
+    const key = `${person.key}\n${this._recordingKey(ctx)}\n${recentGroupKeys.join("\n")}`;
+    if (!ctx.queues.has(key)) {
+      ctx.queues.set(key, queueFor(person, { ...ctx.queue, recentGroupKeys }));
+    }
+    return ctx.queues.get(key);
+  }
+
+  _mismatches(ctx, person) {
+    const key = `${person.key}\n${this._recordingKey(ctx)}`;
+    if (!ctx.mismatches.has(key)) ctx.mismatches.set(key, groupMismatches(person, ctx.queue));
+    return ctx.mismatches.get(key);
+  }
+
+  _usefulCounts(ctx) {
+    const key = this._recordingKey(ctx);
+    if (!ctx.counts.has(key)) ctx.counts.set(key, usefulCounts(ctx.people, ctx.queue));
+    return ctx.counts.get(key);
+  }
+
+  _summary(person, suggestionCount) {
     return {
       key: person.key,
       profileId: person.profileId,
@@ -173,25 +227,27 @@ class PeopleService {
       review: person.review,
       meetingCount: person.meetingCount,
       lastMetAt: person.lastMetAt,
-      suggestionCount: queue.filter((card) => card.useful).length,
+      suggestionCount,
     };
   }
 
   list() {
     const ctx = this._context();
-    return ctx.people.map((person) => this._summary(person, queueFor(person, ctx.queue)));
+    const counts = this._usefulCounts(ctx);
+    return ctx.people.map((person) => this._summary(person, counts.get(person.key) ?? 0));
   }
 
   get(key, { recentGroupKeys } = {}) {
     const ctx = this._context();
     const person = ctx.people.find((entry) => entry.key === key);
     if (!person) return null;
-    const suggestions = queueFor(person, {
-      ...ctx.queue,
-      recentGroupKeys: Array.isArray(recentGroupKeys)
+    const suggestions = this._queue(
+      ctx,
+      person,
+      Array.isArray(recentGroupKeys)
         ? recentGroupKeys.filter((groupKey) => typeof groupKey === "string")
-        : [],
-    });
+        : []
+    );
     const clips =
       person.profileId == null
         ? []
@@ -209,11 +265,11 @@ class PeopleService {
             verified: clip.origin !== "speaker" || clip.verified === 1,
           }));
     return {
-      ...this._summary(person, suggestions),
+      ...this._summary(person, suggestions.filter((card) => card.useful).length),
       meetings: person.meetings,
       clips,
       suggestions,
-      groupMismatches: groupMismatches(person, ctx.queue),
+      groupMismatches: this._mismatches(ctx, person),
     };
   }
 
@@ -252,7 +308,7 @@ class PeopleService {
       indexes = keys.map((key) => segments.findIndex((entry) => lineKey(entry) === key));
       if (indexes.some((index) => index < 0)) throw personError("line_not_found");
     } catch (error) {
-      this.invalidate();
+      this._touch();
       throw error;
     }
     const ctx = this._context().queue;
@@ -265,7 +321,7 @@ class PeopleService {
     const next = [...segments];
     for (const index of indexes) next[index] = lockToName(segments[index], name);
     this._writeTranscript(noteId, next);
-    this.invalidate();
+    this._touch();
     return { success: true, moved: indexes.length };
   }
 
@@ -326,7 +382,7 @@ class PeopleService {
         this._discard(evicted);
       }
     }
-    this.invalidate();
+    this._touch();
     return undoId;
   }
 
@@ -365,7 +421,7 @@ class PeopleService {
       index = segments.findIndex((entry) => lineKey(entry) === suggestion.lineKey);
       if (index < 0) throw personError("line_not_found");
     } catch (error) {
-      this.invalidate();
+      this._touch();
       throw error;
     }
     const guess = suggestion.kind === "line" ? voiceGuessOf(suggestion) : null;
@@ -409,7 +465,7 @@ class PeopleService {
     });
     if (!result) return null;
     void result.written.then((ok) => {
-      if (!ok) this.invalidate();
+      if (!ok) this._touch();
     });
     return {
       profileId: result.profileId,
@@ -488,7 +544,7 @@ class PeopleService {
   _answerClip(person, suggestion, answer) {
     const clip = Number.isInteger(suggestion.clipId) ? this.voice.getClip(suggestion.clipId) : null;
     if (!clip) {
-      this.invalidate();
+      this._touch();
       throw personError("clip_not_found");
     }
     if (clip.note_id != null && this.isNoteRecording(clip.note_id)) throw personError("recording");
@@ -503,7 +559,7 @@ class PeopleService {
     const profileId = answer === "yes" ? clip.profile_id : this._clipTargetProfileId(target, clip);
     if (profileId == null) throw personError("no_voice");
     if (!this.voice.verifyClip(clip.id, { profileId })) {
-      this.invalidate();
+      this._touch();
       throw personError("clip_not_found");
     }
     if (profileId !== clip.profile_id) {
@@ -567,7 +623,7 @@ class PeopleService {
         this._restoreSegment(record);
       } catch (error) {
         this._discard(record);
-        this.invalidate();
+        this._touch();
         return { success: false, error: error.code || error.message };
       }
     }
@@ -578,7 +634,7 @@ class PeopleService {
     }
     for (const rejectionId of record.rejectionIds) this.voice.deleteRejection(rejectionId);
     if (record.clipChange) this._revertClipChange(record.clipChange);
-    this.invalidate();
+    this._touch();
     return { success: true };
   }
 
@@ -606,13 +662,13 @@ class PeopleService {
       answerProfileId,
       answerLabel: target.name || null,
     });
-    this.invalidate();
+    this._touch();
     return { success: true };
   }
 
   removeClip(clipId) {
     const clip = this.voiceClips.removeClip(clipId);
-    this.invalidate();
+    this._touch();
     return { success: Boolean(clip) };
   }
 
@@ -631,7 +687,7 @@ class PeopleService {
       .all(person.profileId)
       .map((row) => row.note_id);
     const result = this.database.deleteSpeakerProfile(person.profileId);
-    this.invalidate();
+    this._touch();
     this.voiceClips.removeFiles(result?.clipFiles ?? []);
     for (const noteId of notes) this.onNoteChanged(noteId, this.database.getNote(noteId));
     return { success: Boolean(result?.deleted) };
@@ -647,7 +703,7 @@ class PeopleService {
       return { success: false, error: "no_voice" };
     }
     const profile = this.database.mergeSpeakerProfilesById(into.profileId, from.profileId);
-    this.invalidate();
+    this._touch();
     return { success: true, profileId: profile?.id ?? into.profileId };
   }
 

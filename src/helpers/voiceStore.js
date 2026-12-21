@@ -282,6 +282,59 @@ class VoiceStore {
       .filter((row) => row.embedding);
   }
 
+  lineVoiceprintStamp(version) {
+    const row = this.db
+      .prepare(
+        "SELECT COUNT(*) AS n, COALESCE(MAX(rowid), 0) AS top, COALESCE(SUM(rowid), 0) AS total FROM line_voiceprints WHERE embedding_version = ? AND length(embedding) > 0"
+      )
+      .get(version);
+    return `${row.n}|${row.top}|${row.total}`;
+  }
+
+  lineVoiceprintRows(version) {
+    return this.db
+      .prepare(
+        "SELECT rowid AS rowid, note_id, recording_id, line_key, source, start_ms, end_ms, words, speech_ms FROM line_voiceprints WHERE embedding_version = ? AND length(embedding) > 0 ORDER BY rowid"
+      )
+      .all(version);
+  }
+
+  lineVoiceprintEmbeddings(rowids) {
+    const result = new Map();
+    for (let i = 0; i < rowids.length; i += 500) {
+      const chunk = rowids.slice(i, i + 500);
+      const rows = this.db
+        .prepare(
+          `SELECT rowid AS rowid, embedding FROM line_voiceprints WHERE rowid IN (${chunk.map(() => "?").join(",")})`
+        )
+        .all(...chunk);
+      for (const row of rows) result.set(row.rowid, toFloat32(row.embedding));
+    }
+    return result;
+  }
+
+  clipRefs(version) {
+    return this.db
+      .prepare(
+        "SELECT id, profile_id FROM voice_clips WHERE embedding_version = ? AND embedding IS NOT NULL"
+      )
+      .all(version);
+  }
+
+  clipEmbeddingsById(ids) {
+    const result = new Map();
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
+      const rows = this.db
+        .prepare(
+          `SELECT id, embedding FROM voice_clips WHERE id IN (${chunk.map(() => "?").join(",")})`
+        )
+        .all(...chunk);
+      for (const row of rows) result.set(row.id, toFloat32(row.embedding));
+    }
+    return result;
+  }
+
   voiceprintedLineKeys(noteId, recordingId, version) {
     return new Set(
       this.db

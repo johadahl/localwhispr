@@ -17,6 +17,7 @@ const BATCH_SIZE = 4;
 const BUSY_WAIT_MS = 1000;
 const SAMPLES_PER_MS = 16;
 const FRAME_SAMPLES = 320;
+const NOTIFY_EVERY_MS = 2000;
 
 const countWords = (text) =>
   String(text || "")
@@ -29,6 +30,12 @@ const defaultWait = (ms) =>
     const timer = setTimeout(resolve, ms);
     timer.unref?.();
   });
+
+function defaultTimer(run, ms) {
+  const timer = setTimeout(run, ms);
+  timer.unref?.();
+  return timer;
+}
 
 const asRange = (entry) => ({
   source: entry.seg?.source ?? entry.source,
@@ -116,6 +123,10 @@ class LineVoiceprintJob {
     isBusy = () => false,
     onUpdated = () => {},
     wait = defaultWait,
+    notifyEveryMs = NOTIFY_EVERY_MS,
+    now = Date.now,
+    setTimer = defaultTimer,
+    clearTimer = clearTimeout,
   }) {
     this.database = database;
     this.recordings = recordings;
@@ -124,6 +135,13 @@ class LineVoiceprintJob {
     this.isBusy = isBusy;
     this.onUpdated = onUpdated;
     this.wait = wait;
+    this.notifyEveryMs = notifyEveryMs;
+    this.now = now;
+    this.setTimer = setTimer;
+    this.clearTimer = clearTimer;
+    this._lastNotified = -Infinity;
+    this._unsent = false;
+    this._timer = null;
     this._chain = Promise.resolve();
     this._pending = new Map();
     this._stopped = false;
@@ -146,6 +164,9 @@ class LineVoiceprintJob {
       .catch((error) => {
         this._pending.delete(key);
         debugLogger.warn("Line voiceprints failed", { error: error.message }, "speaker");
+      })
+      .then(() => {
+        if (this._pending.size === 0) this._flushUpdate();
       });
     this._pending.set(key, run);
     this._chain = run;
@@ -160,6 +181,32 @@ class LineVoiceprintJob {
 
   stop() {
     this._stopped = true;
+    if (this._timer) this.clearTimer(this._timer);
+    this._timer = null;
+  }
+
+  _updated() {
+    this._unsent = true;
+    const wait = this._lastNotified + this.notifyEveryMs - this.now();
+    if (wait <= 0) {
+      this._flushUpdate();
+      return;
+    }
+    if (!this._timer) {
+      this._timer = this.setTimer(() => {
+        this._timer = null;
+        this._flushUpdate();
+      }, wait);
+    }
+  }
+
+  _flushUpdate() {
+    if (this._timer) this.clearTimer(this._timer);
+    this._timer = null;
+    if (!this._unsent || this._stopped) return;
+    this._unsent = false;
+    this._lastNotified = this.now();
+    this.onUpdated();
   }
 
   async _run(noteId, recordingId) {
@@ -186,7 +233,7 @@ class LineVoiceprintJob {
     }
     if (stored > 0) {
       debugLogger.debug("Stored line voiceprints", { stored, planned: lines.length }, "speaker");
-      this.onUpdated(noteId, recordingId);
+      this._updated();
     }
   }
 

@@ -146,35 +146,48 @@ const wordCount = (text) =>
 const keysOf = (entry) => [entry.key, entry.email ? emailKey(entry.email) : null].filter(Boolean);
 const sameName = (a, b) => Boolean(a) && normalizeName(a) === normalizeName(b);
 
-function queueEnv(person, ctx) {
-  const voices = ctx.voices || [];
-  const ownVoice = voices.find((voice) => voice.key === person.key) || null;
+function sharedEnv(ctx) {
   const isNoteRecording = ctx.isNoteRecording || (() => false);
   const notes = (ctx.notes || []).map(prepareNote).filter((note) => !isNoteRecording(note.id));
+  const voices = ctx.voices || [];
   return {
-    person,
     notes,
     noteById: new Map(notes.map((note) => [note.id, note])),
     mappingsByNote: ctx.mappingsByNote || new Map(),
     manifestsByNote: ctx.manifestsByNote || new Map(),
     voiceprintsByLine: ctx.voiceprintsByLine || new Map(),
     scores: ctx.scores || new Map(),
+    personScore: ctx.personScore || null,
     isRejected: ctx.isRejected || (() => false),
     reviewedKeys: ctx.reviewedKeys || (() => new Set()),
     hasLineClip: ctx.hasLineClip || (() => false),
     hasClip: ctx.hasClip || (() => false),
     similarity: ctx.similarity ?? cosine,
     voices,
+    viewsOf: ctx.viewsOf || null,
+    viewsByNote: new Map(),
+    openMemo: ctx.openMemo || new Map(),
+  };
+}
+
+function personEnv(person, shared, ctx) {
+  const ownVoice = shared.voices.find((voice) => voice.key === person.key) || null;
+  return {
+    ...shared,
+    person,
     ownVoice,
     hasVoice: Boolean(ownVoice?.clipEmbeddings?.length),
     keys: keysOf(person),
-    otherKeys: voices.filter((voice) => voice.key !== person.key).flatMap(keysOf),
+    otherKeys: shared.voices.filter((voice) => voice.key !== person.key).flatMap(keysOf),
     unverifiedClips:
       person.profileId == null
         ? []
         : (ctx.unverifiedClips || []).filter((clip) => clip.profile_id === person.profileId),
-    viewsByNote: new Map(),
   };
+}
+
+function queueEnv(person, ctx) {
+  return personEnv(person, sharedEnv(ctx), ctx);
 }
 
 function voiceNamed(env, name) {
@@ -207,62 +220,95 @@ function namesPerson(seg, named, mappings, person) {
   return sameName(named.name, person.name);
 }
 
+function namesPersonOf(view, person) {
+  return namesPerson(view.seg, view.named, view.mappings, person);
+}
+
 function contextLine(seg, mappings, env) {
   if (!seg) return null;
   return { name: namedOf(seg, mappings, env)?.name ?? null, text: seg.text || "" };
 }
 
+function buildViews(note, manifests, mappings, voices) {
+  if (!manifests || manifests.length === 0) return [];
+  const env = { voices };
+  return timedLines(note, manifests).map((entry) => {
+    const { seg } = entry;
+    const key = lineKey(seg);
+    return {
+      note,
+      entry,
+      seg,
+      key,
+      id: `${note.id}|${key}`,
+      named: namedOf(seg, mappings, env),
+      mappings,
+      selfLine: isSelfLine(seg, mappings),
+      groupKey: `${note.id}|${seg.speaker || seg.source}`,
+      context: {
+        before: contextLine(note.transcript[entry.index - 1], mappings, env),
+        after: contextLine(note.transcript[entry.index + 1], mappings, env),
+      },
+    };
+  });
+}
+
+function noteViews(note, ctx) {
+  return buildViews(
+    note,
+    ctx.manifestsByNote?.get(note.id) || [],
+    ctx.mappingsByNote?.get(note.id) || new Map(),
+    ctx.voices || []
+  );
+}
+
 function viewsFor(note, env) {
+  if (env.viewsOf) return env.viewsOf(note);
   if (env.viewsByNote.has(note.id)) return env.viewsByNote.get(note.id);
-  const manifests = env.manifestsByNote.get(note.id) || [];
-  const mappings = env.mappingsByNote.get(note.id) || new Map();
-  const views =
-    manifests.length === 0
-      ? []
-      : timedLines(note, manifests).map((entry) => {
-          const { seg } = entry;
-          const key = lineKey(seg);
-          const named = namedOf(seg, mappings, env);
-          return {
-            note,
-            entry,
-            seg,
-            key,
-            id: `${note.id}|${key}`,
-            named,
-            namesPerson: namesPerson(seg, named, mappings, env.person),
-            selfLine: isSelfLine(seg, mappings),
-            groupKey: `${note.id}|${seg.speaker || seg.source}`,
-            context: {
-              before: contextLine(note.transcript[entry.index - 1], mappings, env),
-              after: contextLine(note.transcript[entry.index + 1], mappings, env),
-            },
-          };
-        });
+  const views = noteViews(note, env);
   env.viewsByNote.set(note.id, views);
   return views;
 }
 
 function isOpen(view, env) {
+  const memo = env.openMemo.get(view);
+  if (memo !== undefined) return memo;
   const { note, entry, seg } = view;
   const covers = (check) => check(note.id, entry.manifest.id, seg.source, entry.start, entry.end);
   const heard = isHeard(seg, {
     reviewed: env.reviewedKeys(note.id),
     hasLineClip: () => covers(env.hasLineClip),
   });
-  return !heard && !covers(env.hasClip);
+  const open = !heard && !covers(env.hasClip);
+  env.openMemo.set(view, open);
+  return open;
 }
 
 function rejectedFor(keys, view, env) {
   return keys.length > 0 && env.isRejected(keys, view.note.id, { lineKey: view.key });
 }
 
-function usefulnessOf(view, env) {
-  const voiceprint = env.voiceprintsByLine.get(view.id);
-  const text = view.seg.text || "";
+function textOf(view) {
+  if (!view.textInfo) {
+    const text = view.seg.text || "";
+    view.textInfo = { words: wordCount(text), filler: isFillerOnly(text) };
+  }
+  return view.textInfo;
+}
+
+function viewUsefulness(view, voiceprintsByLine) {
+  const voiceprint = voiceprintsByLine.get(view.id);
   const speechMs = voiceprint?.speechMs ?? view.entry.durationMs;
-  const words = voiceprint?.words ?? wordCount(text);
-  return { useful: isUseful({ words, speechMs, text }), speechMs };
+  const text = textOf(view);
+  const words = voiceprint?.words ?? text.words;
+  return {
+    useful: words >= MIN_USEFUL_WORDS && speechMs >= MIN_USEFUL_MS && !text.filler,
+    speechMs,
+  };
+}
+
+function usefulnessOf(view, env) {
+  return viewUsefulness(view, env.voiceprintsByLine);
 }
 
 function personDetails(voice, name, profileId) {
@@ -274,9 +320,9 @@ function personDetails(voice, name, profileId) {
   };
 }
 
-function namedAlternative(view, env) {
+function namedAlternative(view, names, env) {
   const { named } = view;
-  if (!named || view.namesPerson) return null;
+  if (!named || names) return null;
   const voice =
     (named.profileId != null && env.voices.find((entry) => entry.profileId === named.profileId)) ||
     voiceNamed(env, named.name);
@@ -292,15 +338,32 @@ function voiceAlternative(score, env) {
   return personDetails(voice, pick.name, pick.profileId);
 }
 
-function tierOf(view, score, own, personKey) {
+function ownScore(view, voiceprint, env) {
+  const stored = env.personScore ? env.personScore(view.id, env.person.key) : undefined;
+  return stored ?? scorePersonVoice(voiceprint.embedding, env.ownVoice, env.similarity);
+}
+
+function tierOf(named, names, score, own, personKey) {
   const { best, margin } = score;
   const isBest = best.key === personKey;
   const mismatch = margin == null ? own >= CHECK_BELOW : margin >= MISMATCH_MARGIN;
-  if (view.named && !view.namesPerson && isBest && mismatch) return 1;
-  if (isBest && (!view.named || (margin != null && margin < CLOSE_MARGIN))) return 2;
+  if (named && !names && isBest && mismatch) return 1;
+  if (isBest && (!named || (margin != null && margin < CLOSE_MARGIN))) return 2;
   if (!isBest && own >= best.score - CLOSE_MARGIN) return 2;
-  if (view.namesPerson && own < CHECK_BELOW) return 3;
+  if (names && own < CHECK_BELOW) return 3;
   return null;
+}
+
+function tierCandidate(view, env) {
+  const voiceprint = env.voiceprintsByLine.get(view.id);
+  const score = env.scores.get(view.id);
+  if (!voiceprint || !score?.best) return null;
+  const own = ownScore(view, voiceprint, env);
+  const names = namesPersonOf(view, env.person);
+  const tier = tierOf(view.named, names, score, own, env.person.key);
+  if (!tier || !isOpen(view, env) || rejectedFor(env.keys, view, env)) return null;
+  if (tier === 3 && rejectedFor(env.otherKeys, view, env)) return null;
+  return { score, own, tier, names };
 }
 
 function lineFields(view) {
@@ -361,13 +424,9 @@ function lineItem(view, details, env) {
 function tieredItems(views, env) {
   const items = [];
   for (const view of views) {
-    const voiceprint = env.voiceprintsByLine.get(view.id);
-    const score = env.scores.get(view.id);
-    if (!voiceprint || !score?.best) continue;
-    const own = scorePersonVoice(voiceprint.embedding, env.ownVoice, env.similarity);
-    const tier = tierOf(view, score, own, env.person.key);
-    if (!tier || !isOpen(view, env) || rejectedFor(env.keys, view, env)) continue;
-    if (tier === 3 && rejectedFor(env.otherKeys, view, env)) continue;
+    const found = tierCandidate(view, env);
+    if (!found) continue;
+    const { score, own, tier, names } = found;
     items.push(
       lineItem(
         view,
@@ -378,7 +437,8 @@ function tieredItems(views, env) {
           margin: score.margin,
           certainty: own,
           voiceGuess: score.best,
-          alternative: tier === 1 ? namedAlternative(view, env) : voiceAlternative(score, env),
+          alternative:
+            tier === 1 ? namedAlternative(view, names, env) : voiceAlternative(score, env),
         },
         env
       )
@@ -437,7 +497,7 @@ function sampleItems(note, views, env) {
         id: `sample:${view.groupKey}`,
         kind: "sample",
         tier: 0,
-        alternative: namedAlternative(view, env),
+        alternative: namedAlternative(view, namesPersonOf(view, env.person), env),
       },
       env
     );
@@ -497,9 +557,7 @@ function clipItems(env) {
         id: `clip:${clip.id}`,
         kind: "clip",
         tier: "unverified",
-        certainty: voiceprint
-          ? scorePersonVoice(voiceprint.embedding, env.ownVoice, env.similarity)
-          : null,
+        certainty: voiceprint ? ownScore(view, voiceprint, env) : null,
         alternative: view ? voiceAlternative(env.scores.get(view.id), env) : null,
         useful: isUseful({ words: wordCount(text), speechMs: durationMs, text }),
       },
@@ -530,57 +588,207 @@ function sortLineItems(items) {
   return [...useful, ...rest];
 }
 
-function repeatsGroup(placed, item) {
-  return (
-    placed.length >= MAX_SAME_GROUP_RUN &&
-    placed.slice(-MAX_SAME_GROUP_RUN).every((entry) => entry.card.groupKey === item.card.groupKey)
-  );
+class HeadHeap {
+  constructor() {
+    this.nodes = [];
+  }
+
+  _less(a, b) {
+    return this.nodes[a].at < this.nodes[b].at;
+  }
+
+  _swap(a, b) {
+    const nodes = this.nodes;
+    [nodes[a], nodes[b]] = [nodes[b], nodes[a]];
+    nodes[a].pos = a;
+    nodes[b].pos = b;
+  }
+
+  _up(index) {
+    let at = index;
+    while (at > 0) {
+      const parent = (at - 1) >> 1;
+      if (!this._less(at, parent)) break;
+      this._swap(at, parent);
+      at = parent;
+    }
+  }
+
+  _down(index) {
+    let at = index;
+    for (;;) {
+      const left = at * 2 + 1;
+      const right = left + 1;
+      let smallest = at;
+      if (left < this.nodes.length && this._less(left, smallest)) smallest = left;
+      if (right < this.nodes.length && this._less(right, smallest)) smallest = right;
+      if (smallest === at) return;
+      this._swap(at, smallest);
+      at = smallest;
+    }
+  }
+
+  push(node) {
+    node.pos = this.nodes.length;
+    this.nodes.push(node);
+    this._up(node.pos);
+  }
+
+  update(node) {
+    this._up(node.pos);
+    this._down(node.pos);
+  }
+
+  remove(node) {
+    const last = this.nodes.length - 1;
+    const at = node.pos;
+    if (at !== last) this._swap(at, last);
+    this.nodes.pop();
+    if (at < this.nodes.length) this.update(this.nodes[at]);
+  }
+
+  first(skipGroup) {
+    const [top, left, right] = [this.nodes[0], this.nodes[1], this.nodes[2]];
+    if (!top) return null;
+    if (skipGroup == null || top.groupKey !== skipGroup) return top;
+    if (left && right) return left.at < right.at ? left : right;
+    return left || right || null;
+  }
 }
 
-function extendsFillerRun(placed, item) {
-  return (
-    !item.card.useful &&
-    placed.length >= MAX_FILLER_RUN &&
-    placed.slice(-MAX_FILLER_RUN).every((entry) => !entry.card.useful)
-  );
+function itemClasses(items) {
+  const classes = new Map();
+  items.forEach((item, at) => {
+    const classKey = `${item.section}|${item.card.useful ? 1 : 0}`;
+    let entry = classes.get(classKey);
+    if (!entry) {
+      entry = {
+        section: item.section,
+        useful: Boolean(item.card.useful),
+        heap: new HeadHeap(),
+        groups: new Map(),
+      };
+      classes.set(classKey, entry);
+    }
+    const groupKey = item.card.groupKey;
+    let group = entry.groups.get(groupKey);
+    if (!group) {
+      group = { groupKey, queue: [], next: 0, at };
+      entry.groups.set(groupKey, group);
+      entry.heap.push(group);
+    }
+    group.queue.push(at);
+  });
+  return [...classes.values()];
+}
+
+function takeFrom(entry, group) {
+  const at = group.queue[group.next];
+  group.next += 1;
+  if (group.next < group.queue.length) {
+    group.at = group.queue[group.next];
+    entry.heap.update(group);
+  } else {
+    entry.heap.remove(group);
+  }
+  return at;
 }
 
 function spreadRuns(items, recentGroupKeys = []) {
-  const remaining = [...items];
-  const seeds = recentGroupKeys
-    .slice(-MAX_SAME_GROUP_RUN)
-    .map((groupKey) => ({ seed: true, card: { groupKey, useful: true } }));
-  const placed = [...seeds];
-  while (remaining.length > 0) {
-    const head = remaining[0];
-    const rules = [
-      (item) =>
-        item.card.useful === head.card.useful &&
-        !repeatsGroup(placed, item) &&
-        !extendsFillerRun(placed, item),
-      (item) => !extendsFillerRun(placed, item),
-    ];
-    const index =
-      rules
-        .map((rule) => remaining.findIndex((item) => item.section === head.section && rule(item)))
-        .find((found) => found >= 0) ?? 0;
-    placed.push(remaining.splice(index, 1)[0]);
+  const classes = itemClasses(items);
+  const lastGroups = recentGroupKeys.slice(-MAX_SAME_GROUP_RUN);
+  const lastUseful = lastGroups.map(() => true);
+  const placed = [];
+  while (placed.length < items.length) {
+    let headClass = null;
+    for (const entry of classes) {
+      const top = entry.heap.first(null);
+      if (top && (!headClass || top.at < headClass.heap.first(null).at)) headClass = entry;
+    }
+    const blocked =
+      lastGroups.length >= MAX_SAME_GROUP_RUN &&
+      lastGroups.slice(-MAX_SAME_GROUP_RUN).every((key) => key === lastGroups.at(-1))
+        ? lastGroups.at(-1)
+        : null;
+    const fillerFull =
+      lastUseful.length >= MAX_FILLER_RUN &&
+      lastUseful.slice(-MAX_FILLER_RUN).every((useful) => !useful);
+    const extendsRun = (entry) => !entry.useful && fillerFull;
+    let chosen = null;
+    let chosenClass = null;
+    if (!extendsRun(headClass)) {
+      chosen = headClass.heap.first(blocked);
+      chosenClass = chosen ? headClass : null;
+    }
+    if (!chosen) {
+      for (const entry of classes) {
+        if (entry.section !== headClass.section || extendsRun(entry)) continue;
+        const top = entry.heap.first(null);
+        if (top && (!chosen || top.at < chosen.at)) {
+          chosen = top;
+          chosenClass = entry;
+        }
+      }
+    }
+    if (!chosen) {
+      chosen = headClass.heap.first(null);
+      chosenClass = headClass;
+    }
+    const item = items[takeFrom(chosenClass, chosen)];
+    placed.push(item);
+    lastGroups.push(item.card.groupKey);
+    lastUseful.push(Boolean(item.card.useful));
+    if (lastGroups.length > MAX_SAME_GROUP_RUN) lastGroups.shift();
+    if (lastUseful.length > MAX_FILLER_RUN) lastUseful.shift();
   }
-  return placed.slice(seeds.length);
+  return placed;
 }
 
-function queueFor(person, ctx = {}) {
-  const env = queueEnv(person, ctx);
+function personLineItems(env) {
   const lineItems = [];
   for (const note of env.notes) {
     const views = viewsFor(note, env);
     if (views.length === 0) continue;
     lineItems.push(...(env.hasVoice ? tieredItems(views, env) : sampleItems(note, views, env)));
   }
+  return lineItems;
+}
+
+function queueFor(person, ctx = {}) {
+  const env = queueEnv(person, ctx);
   return spreadRuns(
-    [...clipItems(env), ...sortLineItems(lineItems)],
+    [...clipItems(env), ...sortLineItems(personLineItems(env))],
     ctx.recentGroupKeys || []
   ).map((item) => item.card);
+}
+
+function usefulCounts(people, ctx = {}) {
+  const shared = sharedEnv(ctx);
+  const envs = (people || []).map((person) => personEnv(person, shared, ctx));
+  const counts = new Map();
+  for (const env of envs) {
+    let count = clipItems(env).filter((item) => item.card.useful).length;
+    if (!env.hasVoice) {
+      count += personLineItems(env).filter((item) => item.card.useful).length;
+    }
+    counts.set(env.person.key, count);
+  }
+  const voiced = envs.filter((env) => env.hasVoice);
+  if (voiced.length === 0) return counts;
+  for (const note of shared.notes) {
+    for (const view of viewsFor(note, shared)) {
+      const voiceprint = shared.voiceprintsByLine.get(view.id);
+      const score = shared.scores.get(view.id);
+      if (!voiceprint || !score?.best) continue;
+      let useful;
+      for (const env of voiced) {
+        if (!tierCandidate(view, env)) continue;
+        if (useful === undefined) useful = usefulnessOf(view, shared).useful;
+        if (useful) counts.set(env.person.key, counts.get(env.person.key) + 1);
+      }
+    }
+  }
+  return counts;
 }
 
 module.exports = {
@@ -597,6 +805,10 @@ module.exports = {
   isFillerOnly,
   isUseful,
   namedOf,
+  noteViews,
   queueFor,
   scoreLines,
+  spreadRuns,
+  usefulCounts,
+  viewUsefulness,
 };

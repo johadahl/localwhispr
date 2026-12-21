@@ -301,3 +301,45 @@ test("planLineWindows drops short and talked-over lines and keeps the middle", (
     },
   ]);
 });
+
+test("updates go out at most every 2 s while the job runs, and once at the end", async (t) => {
+  let clock = 0;
+  const timers = [];
+  const { job, updates } = setup(t, {
+    segments: [seg("a", "system", 0, 4)],
+    now: () => clock,
+    setTimer: (run, ms) => {
+      const timer = { run, ms };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimer: (timer) => {
+      timer.cleared = true;
+    },
+  });
+  const steps = [
+    () => {
+      clock = 0;
+    },
+    () => {
+      clock = 500;
+    },
+    () => {
+      clock = 2000;
+      timers.at(-1).run();
+    },
+    () => {
+      clock = 2100;
+    },
+  ];
+  let step = 0;
+  job._run = async () => {
+    steps[step++]();
+    job._updated();
+  };
+  await Promise.all(["r1", "r2", "r3", "r4"].map((id) => job.enqueue(1, id)));
+  assert.equal(step, 4);
+  assert.equal(updates.length, 3);
+  assert.equal(timers[0].ms, 1500);
+  assert.equal(timers.at(-1).cleared, true);
+});

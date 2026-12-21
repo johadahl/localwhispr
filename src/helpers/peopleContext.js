@@ -1,9 +1,11 @@
 const { EMBEDDING_VERSION } = require("../constants/speakerDetection.json");
-const { buildPeople, prepareNote, sortPeople } = require("./peopleDirectory");
-const { toFloat32 } = require("./voiceMatcher");
-const { scoreLines } = require("./voiceQueue");
+const { buildPeople, lineKey, prepareNote, sortPeople } = require("./peopleDirectory");
+const { cosine } = require("./voiceMatcher");
+const { ScoreMatrix, matrixVoices } = require("./scoreMatrix");
+const { noteViews } = require("./voiceQueue");
 
 const NO_KEYS = new Set();
+const NOTE_FIELDS = ["title", "created_at", "participants", "transcript", "folder_id", "space_id"];
 
 const trackKey = (noteId, recordingId, source) => `${noteId}|${recordingId}|${source}`;
 
@@ -30,10 +32,10 @@ function indexRejections(rows) {
     list.push(row);
     byPerson.set(key, list);
   }
-  return (personKeys, noteId, { lineKey = null, speakerId = null } = {}) =>
-    (Array.isArray(personKeys) ? personKeys : [personKeys]).filter(Boolean).some((key) =>
-      (byPerson.get(`${key}|${noteId}`) ?? []).some((row) => {
-        if (lineKey && row.line_key === lineKey) return true;
+  return (personKeys, noteId, { lineKey: key = null, speakerId = null } = {}) =>
+    (Array.isArray(personKeys) ? personKeys : [personKeys]).filter(Boolean).some((personKey) =>
+      (byPerson.get(`${personKey}|${noteId}`) ?? []).some((row) => {
+        if (key && row.line_key === key) return true;
         return Boolean(speakerId && row.speaker_id === speakerId && !row.line_key);
       })
     );
@@ -50,24 +52,8 @@ function indexReviews(reviews) {
   }
   return {
     reviewedKeys: (noteId) => byNote.get(noteId) ?? NO_KEYS,
-    reviewOf: (noteId, lineKey) => byLine.get(`${noteId}|${lineKey}`) ?? null,
+    reviewOf: (noteId, key) => byLine.get(`${noteId}|${key}`) ?? null,
   };
-}
-
-function loadProfiles(db, clipsByProfile) {
-  return db
-    .prepare(
-      "SELECT id, display_name, email, embedding, embedding_version, is_self FROM speaker_profiles"
-    )
-    .all()
-    .map((profile) => ({
-      id: profile.id,
-      display_name: profile.display_name,
-      email: profile.email,
-      is_self: profile.is_self,
-      voice: profile.embedding_version === EMBEDDING_VERSION ? toFloat32(profile.embedding) : null,
-      clipEmbeddings: clipsByProfile.get(profile.id) ?? [],
-    }));
 }
 
 function groupBy(rows, keyOf) {
@@ -80,72 +66,267 @@ function groupBy(rows, keyOf) {
   return grouped;
 }
 
-function buildPeopleContext({ db, voice, recordings, retentionDays, similarity, isNoteRecording }) {
-  const profiles = loadProfiles(db, voice.clipEmbeddingsByProfile(EMBEDDING_VERSION));
-  const notes = db
-    .prepare(
-      "SELECT id, title, created_at, participants, transcript, folder_id, space_id FROM notes WHERE deleted_at IS NULL AND transcript IS NOT NULL AND transcript != '' ORDER BY created_at DESC"
-    )
-    .all()
-    .map(prepareNote);
-  const mappingsByNote = new Map();
-  for (const row of db
-    .prepare("SELECT note_id, speaker_id, profile_id, display_name FROM speaker_mappings")
-    .all()) {
-    if (!mappingsByNote.has(row.note_id)) mappingsByNote.set(row.note_id, new Map());
-    mappingsByNote.get(row.note_id).set(row.speaker_id, row);
-  }
-  const manifestsByNote = groupBy(recordings.listAll(), (manifest) => manifest.noteId);
-  const people = sortPeople(
-    buildPeople({
-      profiles,
-      states: voice.voiceStates(EMBEDDING_VERSION),
-      notes,
-      mappingsByNote,
-      manifestsByNote,
-      retentionDays,
-    })
-  );
-  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-  const voices = people.map((person) => ({
-    key: person.key,
-    profileId: person.profileId,
-    name: person.name,
-    email: person.email,
-    isSelf: person.isSelf,
-    clipEmbeddings:
-      person.profileId != null ? (profileById.get(person.profileId)?.clipEmbeddings ?? []) : [],
-  }));
-  const voiceprints = voice.lineVoiceprints(EMBEDDING_VERSION);
-  const voiceprintsByLine = new Map(
-    voiceprints.map((voiceprint) => [`${voiceprint.noteId}|${voiceprint.lineKey}`, voiceprint])
-  );
-  const scores = scoreLines(voiceprints, voices, similarity);
-  const covered = indexClips(voice.allClips());
-  return {
-    people,
-    notes,
-    noteById: new Map(notes.map((note) => [note.id, note])),
-    voiceprintsByLine,
-    scores,
-    queue: {
-      notes,
-      mappingsByNote,
-      manifestsByNote,
-      voiceprintsByLine,
-      scores,
-      voices,
-      similarity,
-      isNoteRecording,
-      unverifiedClips: voice.unverifiedClips(),
-      isRejected: indexRejections(voice.allRejections()),
-      ...indexReviews(voice.allReviews()),
-      hasClip: (noteId, recordingId, source, startMs, endMs) =>
-        covered(noteId, recordingId, source, startMs, endMs),
-      hasLineClip: (noteId, recordingId, source, startMs, endMs) =>
-        covered(noteId, recordingId, source, startMs, endMs, "line"),
-    },
-  };
+function sameFields(a, b) {
+  return NOTE_FIELDS.every((field) => a[field] === b[field]);
 }
 
-module.exports = { buildPeopleContext };
+function reuseGroups(previous, rows, keyOf) {
+  const next = new Map();
+  for (const [key, list] of groupBy(rows, keyOf)) {
+    const signature = JSON.stringify(list);
+    const old = previous.get(key);
+    next.set(key, old && old.signature === signature ? old : { signature, list });
+  }
+  return next;
+}
+
+class PeopleContext {
+  constructor({ db, voice, recordings, similarity = cosine, version = EMBEDDING_VERSION }) {
+    this.db = db;
+    this.voice = voice;
+    this.recordings = recordings;
+    this.similarity = similarity;
+    this.version = version;
+    this.matrix = new ScoreMatrix({ similarity });
+    this.notes = new Map();
+    this.lineKeys = new WeakMap();
+    this.mappings = new Map();
+    this.manifests = null;
+    this.clipEmbeddings = new Map();
+    this.voiceprintStamp = null;
+    this.voiceprintRows = new Map();
+    this.voiceprintsByLine = new Map();
+    this.views = new Map();
+  }
+
+  _loadNotes() {
+    const rows = this.db
+      .prepare(
+        "SELECT id, title, created_at, participants, transcript, folder_id, space_id FROM notes WHERE deleted_at IS NULL AND transcript IS NOT NULL AND transcript != '' ORDER BY created_at DESC"
+      )
+      .all();
+    const next = new Map();
+    const notes = rows.map((row) => {
+      const old = this.notes.get(row.id);
+      const entry = old && sameFields(old.row, row) ? old : { row, note: prepareNote(row) };
+      next.set(row.id, entry);
+      return entry.note;
+    });
+    this.notes = next;
+    return notes;
+  }
+
+  _keysOf(note) {
+    let keys = this.lineKeys.get(note);
+    if (!keys) {
+      keys = new Set(note.transcript.filter(Boolean).map((seg) => lineKey(seg)));
+      this.lineKeys.set(note, keys);
+    }
+    return keys;
+  }
+
+  _loadMappings() {
+    this.mappings = reuseGroups(
+      this.mappings,
+      this.db
+        .prepare(
+          "SELECT note_id, speaker_id, profile_id, display_name FROM speaker_mappings ORDER BY rowid"
+        )
+        .all(),
+      (row) => row.note_id
+    );
+    for (const entry of this.mappings.values()) {
+      entry.map ??= new Map(entry.list.map((row) => [row.speaker_id, row]));
+    }
+    return new Map([...this.mappings].map(([noteId, entry]) => [noteId, entry.map]));
+  }
+
+  _loadManifests(reload) {
+    if (reload || !this.manifests) {
+      this.manifests = reuseGroups(
+        this.manifests ?? new Map(),
+        this.recordings.listAll(),
+        (manifest) => manifest.noteId
+      );
+    }
+    return new Map([...this.manifests].map(([noteId, entry]) => [noteId, entry.list]));
+  }
+
+  _loadClips() {
+    const refs = this.voice.clipRefs(this.version);
+    const missing = refs.map((ref) => ref.id).filter((id) => !this.clipEmbeddings.has(id));
+    const fetched = missing.length > 0 ? this.voice.clipEmbeddingsById(missing) : new Map();
+    const next = new Map();
+    const byProfile = new Map();
+    for (const ref of refs) {
+      const embedding = this.clipEmbeddings.has(ref.id)
+        ? this.clipEmbeddings.get(ref.id)
+        : (fetched.get(ref.id) ?? null);
+      next.set(ref.id, embedding);
+      if (!embedding) continue;
+      const list = byProfile.get(ref.profile_id) ?? [];
+      list.push({ id: ref.id, embedding });
+      byProfile.set(ref.profile_id, list);
+    }
+    this.clipEmbeddings = next;
+    return byProfile;
+  }
+
+  _loadVoiceprints() {
+    const stamp = this.voice.lineVoiceprintStamp(this.version);
+    if (stamp === this.voiceprintStamp) return;
+    const rows = this.voice.lineVoiceprintRows(this.version);
+    const missing = rows.map((row) => row.rowid).filter((rowid) => !this.voiceprintRows.has(rowid));
+    const fetched = missing.length > 0 ? this.voice.lineVoiceprintEmbeddings(missing) : new Map();
+    const next = new Map();
+    for (const row of rows) {
+      const old = this.voiceprintRows.get(row.rowid);
+      if (old && old.lineKey === row.line_key && old.noteId === row.note_id) {
+        next.set(row.rowid, old);
+        continue;
+      }
+      const embedding = fetched.get(row.rowid);
+      next.set(
+        row.rowid,
+        embedding
+          ? {
+              noteId: row.note_id,
+              recordingId: row.recording_id,
+              lineKey: row.line_key,
+              source: row.source,
+              startMs: row.start_ms,
+              endMs: row.end_ms,
+              words: row.words,
+              speechMs: row.speech_ms,
+              embedding,
+            }
+          : null
+      );
+    }
+    this.voiceprintRows = next;
+    this.voiceprintStamp = stamp;
+  }
+
+  _currentVoiceprints() {
+    const byLine = new Map();
+    for (const voiceprint of this.voiceprintRows.values()) {
+      if (!voiceprint) continue;
+      const note = this.notes.get(voiceprint.noteId)?.note;
+      if (!note || !this._keysOf(note).has(voiceprint.lineKey)) continue;
+      byLine.set(`${voiceprint.noteId}|${voiceprint.lineKey}`, voiceprint);
+    }
+    return byLine;
+  }
+
+  _viewsOf(voices, manifestsByNote, mappingsByNote) {
+    const voicesKey = voices
+      .map((voice) => `${voice.key}|${voice.profileId}|${voice.name}|${voice.isSelf ? 1 : 0}`)
+      .join("\n");
+    const seen = new Set();
+    const viewsOf = (note) => {
+      const manifests = manifestsByNote.get(note.id) || [];
+      const mappings = mappingsByNote.get(note.id) || null;
+      const cached = this.views.get(note.id);
+      seen.add(note.id);
+      if (
+        cached &&
+        cached.note === note &&
+        cached.manifests === manifests &&
+        cached.mappings === mappings &&
+        cached.voicesKey === voicesKey
+      ) {
+        return cached.views;
+      }
+      const views = noteViews(note, {
+        manifestsByNote: new Map([[note.id, manifests]]),
+        mappingsByNote: mappings ? new Map([[note.id, mappings]]) : new Map(),
+        voices,
+      });
+      this.views.set(note.id, { note, manifests, mappings, voicesKey, views });
+      return views;
+    };
+    for (const noteId of [...this.views.keys()]) {
+      if (!this.notes.has(noteId)) this.views.delete(noteId);
+    }
+    return viewsOf;
+  }
+
+  refresh({ retentionDays = 30, reloadManifests = false, isNoteRecording = () => false } = {}) {
+    const notes = this._loadNotes();
+    const mappingsByNote = this._loadMappings();
+    const manifestsByNote = this._loadManifests(reloadManifests);
+    const clipsByProfile = this._loadClips();
+    this._loadVoiceprints();
+    const profiles = this.db
+      .prepare("SELECT id, display_name, email, is_self FROM speaker_profiles")
+      .all();
+    const people = sortPeople(
+      buildPeople({
+        profiles,
+        states: this.voice.voiceStates(this.version),
+        notes,
+        mappingsByNote,
+        manifestsByNote,
+        retentionDays,
+      })
+    );
+    const voices = people.map((person) => {
+      const clips = person.profileId != null ? (clipsByProfile.get(person.profileId) ?? []) : [];
+      return {
+        key: person.key,
+        profileId: person.profileId,
+        name: person.name,
+        email: person.email,
+        isSelf: person.isSelf,
+        clipEmbeddings: clips.map((clip) => clip.embedding),
+        clipIds: clips.map((clip) => clip.id),
+      };
+    });
+    const voiceprintsByLine = this._currentVoiceprints();
+    const lines = new Map(
+      [...voiceprintsByLine].map(([id, voiceprint]) => [id, voiceprint.embedding])
+    );
+    this.matrix.sync({ lines, voices: matrixVoices(voices) });
+    const scores = this.matrix.scores();
+    const covered = indexClips(this.voice.allClips());
+    const matrix = this.matrix;
+    return {
+      people,
+      notes,
+      noteById: new Map(notes.map((note) => [note.id, note])),
+      voiceprintsByLine,
+      scores,
+      queue: {
+        notes,
+        mappingsByNote,
+        manifestsByNote,
+        voiceprintsByLine,
+        scores,
+        personScore: (id, key) => matrix.score(id, key),
+        viewsOf: this._viewsOf(voices, manifestsByNote, mappingsByNote),
+        openMemo: new Map(),
+        analysed: new Map(),
+        voices,
+        similarity: this.similarity,
+        isNoteRecording,
+        unverifiedClips: this.voice.unverifiedClips(),
+        isRejected: indexRejections(this.voice.allRejections()),
+        ...indexReviews(this.voice.allReviews()),
+        hasClip: (noteId, recordingId, source, startMs, endMs) =>
+          covered(noteId, recordingId, source, startMs, endMs),
+        hasLineClip: (noteId, recordingId, source, startMs, endMs) =>
+          covered(noteId, recordingId, source, startMs, endMs, "line"),
+      },
+    };
+  }
+}
+
+function buildPeopleContext({ db, voice, recordings, retentionDays, similarity, isNoteRecording }) {
+  return new PeopleContext({ db, voice, recordings, similarity }).refresh({
+    retentionDays,
+    reloadManifests: true,
+    isNoteRecording,
+  });
+}
+
+module.exports = { PeopleContext, buildPeopleContext };

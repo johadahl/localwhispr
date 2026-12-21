@@ -14,10 +14,42 @@ const {
   MOVE_AFTER_YES,
   isFillerOnly,
   isUseful,
-  queueFor,
+  queueFor: fullQueueFor,
   scoreLines,
+  usefulCounts,
 } = require("../../src/helpers/voiceQueue.js");
 const { lineKey } = require("../../src/helpers/peopleDirectory.js");
+const { ScoreMatrix, matrixVoices } = require("../../src/helpers/scoreMatrix.js");
+const voiceGroups = require("../../src/helpers/voiceGroups.js");
+
+function matrixCtx(ctx) {
+  const lines = new Map(
+    [...(ctx.voiceprintsByLine || new Map())].map(([id, voiceprint]) => [id, voiceprint.embedding])
+  );
+  const matrix = new ScoreMatrix({ similarity: ctx.similarity }).sync({
+    lines,
+    voices: matrixVoices(ctx.voices),
+  });
+  return { ...ctx, scores: matrix.scores(), personScore: (id, key) => matrix.score(id, key) };
+}
+
+function queueFor(person, ctx = {}) {
+  const full = fullQueueFor(person, ctx);
+  assert.deepEqual(fullQueueFor(person, matrixCtx(ctx)), full);
+  const useful = full.filter((card) => card.useful).length;
+  assert.equal(usefulCounts([person], ctx).get(person.key), useful);
+  assert.equal(usefulCounts([person], matrixCtx(ctx)).get(person.key), useful);
+  return full;
+}
+
+const sameOnMatrix =
+  (name) =>
+  (...args) => {
+    const ctx = args.at(-1);
+    const full = voiceGroups[name](...args);
+    assert.deepEqual(voiceGroups[name](...args.slice(0, -1), matrixCtx(ctx)), full);
+    return full;
+  };
 
 const axis = (index, dim = 4) => {
   const vector = new Float32Array(dim);
@@ -679,7 +711,9 @@ test("rejected for this person never appears; rejected for another person still 
   );
 });
 
-const { groupMismatches, groupVoices, lineHints } = require("../../src/helpers/voiceGroups.js");
+const groupMismatches = sameOnMatrix("groupMismatches");
+const groupVoices = sameOnMatrix("groupVoices");
+const lineHints = sameOnMatrix("lineHints");
 
 const NOT_SURE = { c: 0.5, f: 0.1, i: 0.45 };
 

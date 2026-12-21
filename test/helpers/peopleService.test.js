@@ -603,26 +603,71 @@ test("recent answers' groups are passed to the queue", { skip }, async (t) => {
   assert.deepEqual(seeded, ["speaker_1", "speaker_0"]);
 });
 
-test("the context is built once until something changes", { skip }, async (t) => {
+test("the context is refreshed once until something changes", { skip }, async (t) => {
   const fixture = await setupVoices(t);
   const { service, ingvarId, database } = fixture;
   let builds = 0;
-  const lineVoiceprints = database.voice.lineVoiceprints.bind(database.voice);
-  database.voice.lineVoiceprints = (version) => {
+  let fetched = 0;
+  const voiceStates = database.voice.voiceStates.bind(database.voice);
+  database.voice.voiceStates = (version) => {
     builds += 1;
-    return lineVoiceprints(version);
+    return voiceStates(version);
+  };
+  const embeddings = database.voice.lineVoiceprintEmbeddings.bind(database.voice);
+  database.voice.lineVoiceprintEmbeddings = (rowids) => {
+    fetched += rowids.length;
+    return embeddings(rowids);
   };
   service.get(`p:${ingvarId}`);
   service.get(`p:${ingvarId}`);
   service.list();
   assert.equal(builds, 1);
+  assert.equal(fetched, 2);
   service.invalidate();
   service.get(`p:${ingvarId}`);
   assert.equal(builds, 2);
+  assert.equal(fetched, 2);
   assert.equal(cardAt(service.get(`p:${ingvarId}`), 14.2), undefined);
   addVoiceprint(fixture, 14.2, mix(0, 1, 0.1));
   assert.ok(cardAt(service.get(`p:${ingvarId}`), 14.2));
   assert.equal(builds, 3);
+  assert.equal(fetched, 3);
+});
+
+function sameAsFresh(fixture) {
+  const { service, database, voiceClips } = fixture;
+  const fresh = new PeopleService({
+    database,
+    recordings: service.recordings,
+    voiceClips,
+    isNoteRecording: service.isNoteRecording,
+  });
+  assert.deepEqual(service.list(), fresh.list());
+  for (const person of fresh.list()) {
+    assert.deepEqual(service.get(person.key), fresh.get(person.key));
+    assert.equal(
+      service.get(person.key).suggestionCount,
+      service.get(person.key).suggestions.filter((card) => card.useful).length
+    );
+  }
+}
+
+test("answers keep the incremental context equal to a fresh build", { skip }, async (t) => {
+  const fixture = await setupVoices(t);
+  const { service, tomasId, ingvarId, voiceClips } = fixture;
+  sameAsFresh(fixture);
+  const tomas = service.get(`p:${tomasId}`);
+  await service.answer({ key: tomas.key, suggestion: cardAt(tomas, 10.2), answer: "yes" });
+  await voiceClips.whenIdle();
+  sameAsFresh(fixture);
+  const ingvar = service.get(`p:${ingvarId}`);
+  const card = cardAt(ingvar, 0.2);
+  const answered = await service.answer({ key: ingvar.key, suggestion: card, answer: "not" });
+  sameAsFresh(fixture);
+  service.undoAnswer(answered.undoId);
+  sameAsFresh(fixture);
+  addVoiceprint(fixture, 14.2, mix(0, 1, 0.1));
+  sameAsFresh(fixture);
 });
 
 test("a note that is still recording can't be changed from People", { skip }, async (t) => {
