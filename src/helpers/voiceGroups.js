@@ -81,14 +81,17 @@ function answersVoice(review, voice) {
   return sameName(review.answer_label, voice.name);
 }
 
-function verdictOf(noteId, line, ctx) {
+function verdictFor(noteId, line, voice, ctx) {
   const review = ctx.reviewOf?.(noteId, line.key) ?? null;
   if (review) {
-    if (answersVoice(review, line.voice)) return "yes";
     const answered = review.answer_profile_id != null || Boolean(review.answer_label);
-    if (answered || review.app_profile_id === line.voice.profileId) return "no";
+    const guessed =
+      review.app_profile_id != null
+        ? review.app_profile_id === voice.profileId
+        : line.voice?.key === voice.key && answered;
+    if (guessed) return answersVoice(review, voice) ? "yes" : "no";
   }
-  if (ctx.isRejected?.(voiceKeys(line.voice, ctx), noteId, { lineKey: line.key })) return "no";
+  if (ctx.isRejected?.(voiceKeys(voice, ctx), noteId, { lineKey: line.key })) return "no";
   return null;
 }
 
@@ -101,11 +104,7 @@ function buildGroup({ note, lines }, namedName, ctx) {
   const members = new Set(inGroup);
   const speakers = new Set(inGroup.map((line) => line.seg.speaker).filter(Boolean));
   const answeredAway = lines.filter(
-    (line) =>
-      !members.has(line) &&
-      line.voice &&
-      speakers.has(line.seg.speaker) &&
-      ctx.reviewOf?.(note.id, line.key)
+    (line) => !members.has(line) && line.heard && speakers.has(line.seg.speaker)
   );
   const buckets = new Map();
   for (const line of inGroup) {
@@ -115,11 +114,12 @@ function buildGroup({ note, lines }, namedName, ctx) {
     }
     buckets.get(bucketKey).lines.push(line);
   }
-  for (const line of [...inGroup, ...answeredAway]) {
-    const bucket = line.voice ? buckets.get(line.voice.key) : null;
-    if (!bucket) continue;
-    const verdict = verdictOf(note.id, line, ctx);
-    if (verdict) bucket[verdict] += 1;
+  for (const bucket of buckets.values()) {
+    if (!bucket.voice) continue;
+    for (const line of [...inGroup, ...answeredAway]) {
+      const verdict = verdictFor(note.id, line, bucket.voice, ctx);
+      if (verdict) bucket[verdict] += 1;
+    }
   }
   const rank = (bucket) => {
     if (!bucket.voice) return 2;

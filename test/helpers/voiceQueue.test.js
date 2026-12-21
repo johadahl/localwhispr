@@ -802,8 +802,8 @@ test("canMove needs 3 yes and no no", () => {
       build(
         [...open],
         withReviews([
-          [BASE_LINES[0], 1],
-          [BASE_LINES[3], 1],
+          [BASE_LINES[0], 1, 1],
+          [BASE_LINES[3], 1, 1],
           [open[0], 1],
         ])
       ).ctx
@@ -812,6 +812,46 @@ test("canMove needs 3 yes and no no", () => {
   );
   assert.equal(charlotta.yes, 2);
   assert.equal(charlotta.canMove, false);
+});
+
+test("a no counts for the voice the app guessed, wherever the line's voice moved since", () => {
+  const open = [mismatchLine(70), mismatchLine(80)];
+  const answered = [answeredIngvar(130), answeredIngvar(140), answeredIngvar(150)];
+  const threeYes = answered.map((entry) => [entry, 3]);
+  const nowCharlotta = line("speaker_0", 160, "Det där sa jag faktiskt själv i förra veckan", {
+    seg: { speakerReviewed: true },
+  });
+  const nowUnsure = line("speaker_0", 170, "Jag tar nästa punkt på listan efter lunch", {
+    sims: NOT_SURE,
+  });
+  const nowFilip = line("speaker_0", 180, "Jag tar fram underlaget till nästa vecka", {
+    sims: GROUP_SIMS.speaker_1,
+    seg: { speakerName: "Filip", speakerReviewed: true },
+  });
+  const ingvarBucket = (extra, rows, overrides = {}) =>
+    bucketOf(
+      groupVoices(
+        NOTE_ID,
+        "Charlotta",
+        build([...open, ...answered, extra], { ...withReviews(rows), ...overrides }).ctx
+      ),
+      "Ingvar"
+    );
+
+  const flipped = ingvarBucket(nowCharlotta, [...threeYes, [nowCharlotta, 1]]);
+  assert.deepEqual([flipped.yes, flipped.no, flipped.canMove], [3, 1, false]);
+
+  const unsure = ingvarBucket(nowUnsure, threeYes, {
+    isRejected: (keys, noteId, { lineKey: key } = {}) =>
+      noteId === NOTE_ID && keys.includes("p:3") && key === keyOf(nowUnsure),
+  });
+  assert.deepEqual([unsure.yes, unsure.no, unsure.canMove], [3, 1, false]);
+
+  const away = ingvarBucket(nowFilip, [...threeYes, [nowFilip, 2]]);
+  assert.deepEqual([away.yes, away.no, away.canMove], [3, 1, false]);
+
+  const otherGuess = ingvarBucket(nowCharlotta, [...threeYes, [nowCharlotta, 1, 1]]);
+  assert.deepEqual([otherGuess.yes, otherGuess.no, otherGuess.canMove], [3, 0, true]);
 });
 
 test("groupMismatches reports 10 or more lines only", () => {

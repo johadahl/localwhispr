@@ -826,7 +826,7 @@ async function setupGroup(t) {
   });
   const groupLines = Array.from({ length: 10 }, (_, index) => {
     const timestamp = Math.round((0.2 + index * 1.6) * 10) / 10;
-    return entry(timestamp, timestamp + 1.4, `Line ${index + 1} is about the quarterly plan`);
+    return entry(timestamp, timestamp + 1.55, `Line ${index + 1} is about the quarterly plan`);
   });
   fixture.raw
     .prepare("UPDATE notes SET transcript = ? WHERE id = 1")
@@ -906,6 +906,23 @@ test("moveLines is refused before canMove", { skip }, async (t) => {
     code: "recording",
   });
   assert.deepEqual(service.lineHints(1), []);
+});
+
+test("a 'someone else' answer after 3 yes keeps the group from moving", { skip }, async (t) => {
+  const fixture = await setupGroup(t);
+  const { service, ingvarId, ingvarKey, tomasId, groupTimes } = fixture;
+  addVoiceprint(fixture, groupTimes[3], mix(0.8, 1));
+  await answerYes(service, ingvarKey, groupTimes.slice(0, 3));
+  assert.equal(bucketFor(service.groupVoices(1, "Tomas"), ingvarId).canMove, true);
+  const card = cardAt(service.get(ingvarKey), groupTimes[3]);
+  assert.equal(card.tier, 1);
+  await service.answer({
+    key: ingvarKey,
+    suggestion: card,
+    answer: { profileId: tomasId, name: "Tomas" },
+  });
+  const bucket = bucketFor(service.groupVoices(1, "Tomas"), ingvarId);
+  assert.deepEqual([bucket.yes, bucket.no, bucket.canMove], [3, 1, false]);
 });
 
 test("moveLines names the lines but leaves them unheard and cuts no clips", { skip }, async (t) => {

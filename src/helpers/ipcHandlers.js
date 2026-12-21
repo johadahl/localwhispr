@@ -14454,7 +14454,10 @@ class IPCHandlers {
     });
     peopleCall("people-undo-answer", (_event, undoId) => {
       const result = this.peopleService.undoAnswer(String(undoId || ""));
-      broadcastToWindows("people-changed");
+      if (result.success) {
+        this.broadcastUpdatedProfileNotes();
+        broadcastToWindows("people-changed");
+      }
       return result;
     });
     peopleCall("people-group-voices", (_event, noteId, namedName) => ({
@@ -14466,7 +14469,10 @@ class IPCHandlers {
         ...(request && typeof request === "object" ? request : {}),
         noteId: Number(request?.noteId),
       });
-      broadcastToWindows("people-changed");
+      if (result.success) {
+        this.broadcastUpdatedProfileNotes();
+        broadcastToWindows("people-changed");
+      }
       return result;
     });
     peopleCall("people-line-hints", (_event, noteId) => ({
