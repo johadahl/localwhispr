@@ -1,4 +1,5 @@
 const { cosine, scorePersonVoice } = require("./voiceMatcher");
+const { countWords } = require("./wordCount");
 const {
   MIN_SUGGESTION_MS,
   certaintyLabel,
@@ -138,11 +139,6 @@ const SELF_NAME = "You";
 const CLIP_SECTION = "clip";
 const LINE_SECTION = "line";
 
-const wordCount = (text) =>
-  String(text ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
 const keysOf = (entry) => [entry.key, entry.email ? emailKey(entry.email) : null].filter(Boolean);
 const sameName = (a, b) => Boolean(a) && normalizeName(a) === normalizeName(b);
 
@@ -291,7 +287,7 @@ function rejectedFor(keys, view, env) {
 function textOf(view) {
   if (!view.textInfo) {
     const text = view.seg.text || "";
-    view.textInfo = { words: wordCount(text), filler: isFillerOnly(text) };
+    view.textInfo = { words: countWords(text), filler: isFillerOnly(text) };
   }
   return view.textInfo;
 }
@@ -300,9 +296,8 @@ function viewUsefulness(view, voiceprintsByLine) {
   const voiceprint = voiceprintsByLine.get(view.id);
   const speechMs = voiceprint?.speechMs ?? view.entry.durationMs;
   const text = textOf(view);
-  const words = voiceprint?.words ?? text.words;
   return {
-    useful: words >= MIN_USEFUL_WORDS && speechMs >= MIN_USEFUL_MS && !text.filler,
+    useful: text.words >= MIN_USEFUL_WORDS && speechMs >= MIN_USEFUL_MS && !text.filler,
     speechMs,
   };
 }
@@ -559,7 +554,7 @@ function clipItems(env) {
         tier: "unverified",
         certainty: voiceprint ? ownScore(view, voiceprint, env) : null,
         alternative: view ? voiceAlternative(env.scores.get(view.id), env) : null,
-        useful: isUseful({ words: wordCount(text), speechMs: durationMs, text }),
+        useful: isUseful({ words: countWords(text), speechMs: durationMs, text }),
       },
       { ...fields, recordingId: clip.recording_id, durationMs }
     );

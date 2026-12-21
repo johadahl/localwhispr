@@ -490,6 +490,32 @@ test("a group-named line is not heard and appears", () => {
   assert.equal(cards[0].tier, 1);
 });
 
+test("words are counted by segmenting the text, so CJK and Thai sentences can be useful", () => {
+  const { countWords } = require("../../src/helpers/wordCount.js");
+  assert.equal(countWords("我们应该在下周之前讨论这个计划。") >= 6, true);
+  assert.equal(countWords("私たちは来週までにこの計画について話し合うべきです。") >= 6, true);
+  assert.equal(countWords("เราควรคุยเรื่องแผนนี้ก่อนสัปดาห์หน้า") >= 6, true);
+  assert.equal(countWords("我们好") < 6, true);
+  assert.equal(countWords("はい") < 6, true);
+  assert.equal(countWords("ใช่ครับ") < 6, true);
+  assert.equal(countWords("ok, sure."), 2);
+  const sentences = [
+    "我们应该在下周之前讨论这个计划。",
+    "私たちは来週までにこの計画について話し合うべきです。",
+    "เราควรคุยเรื่องแผนนี้ก่อนสัปดาห์หน้า",
+    "我们好",
+  ];
+  const lines = sentences.map((text, index) =>
+    line("speaker_0", 70 + index * 10, text, { sims: SOUNDS_LIKE_INGVAR })
+  );
+  const { person, ctx } = build(lines);
+  const useful = new Map(queueFor(person, ctx).map((card) => [card.line.text, card.useful]));
+  assert.deepEqual(
+    sentences.map((text) => useful.get(text)),
+    [true, true, true, false]
+  );
+});
+
 test("fillers come after every useful card and at most 3 in a row", () => {
   const extra = [
     line("speaker_0", 70, "Ja precis", { dur: 2, sims: SOUNDS_LIKE_INGVAR }),

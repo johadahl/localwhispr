@@ -3,6 +3,7 @@ const { EMBEDDING_VERSION } = require("../constants/speakerDetection.json");
 const { trackRange } = require("./meetingRecordingTimeline");
 const { lineKey, prepareNote, timedLines } = require("./peopleDirectory");
 const { normalizeVoice } = require("./voiceMatcher");
+const { countWords } = require("./wordCount");
 const {
   MIN_CLIP_MS,
   MIN_CLIP_RMS,
@@ -18,12 +19,6 @@ const BUSY_WAIT_MS = 1000;
 const SAMPLES_PER_MS = 16;
 const FRAME_SAMPLES = 320;
 const NOTIFY_EVERY_MS = 2000;
-
-const countWords = (text) =>
-  String(text || "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
 
 const defaultWait = (ms) =>
   new Promise((resolve) => {
