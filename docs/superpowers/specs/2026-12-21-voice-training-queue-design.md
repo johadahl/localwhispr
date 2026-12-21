@@ -1,6 +1,6 @@
 # Voice training queue: design
 
-Status: draft for review. UX mockup: `2026-12-21-voice-training-queue-mockup.html` beside this file.
+Status: reviewed; open questions answered by the user on 2026-12-21. UX mockup: `2026-12-21-voice-training-queue-mockup.html` beside this file.
 
 ## Intent
 
@@ -78,6 +78,25 @@ For each unheard line with a voiceprint, score it against every person with veri
 - **named**: who the transcript currently names, if anyone.
 
 This runs in main whenever voices change (`people-changed`). It's dot products only (about 1,000 lines × 20 people × 30 clips is under 10 ms) and is cached until the next change.
+
+### 3a. Unverified clips (decided)
+
+Clips cut by naming a whole group (`origin` "speaker", `voiceClips.js`) were never heard one by one, and in the Dec 21 meeting some of Charlotta's and Filip's may be Ingvar. They are marked **unverified**:
+
+- They still count when scoring, so no one loses their voice.
+- They don't make their line heard.
+- Each person's session starts with their unverified clips, one card each: "Is this really Charlotta?" (card wording "Unverified clip"). A yes makes the clip verified. "It's {{alternative}}" or "Someone else" moves it to that person. "Not Charlotta · not sure who" removes it.
+- Clips that existing data already holds with `origin` "speaker" are unverified from the start. Clips cut from a single heard line (`origin` "line") are verified.
+
+### 3b. What counts toward "Voice known" (decided)
+
+An answer is scored against the app's **voice guess** at the moment it showed the line, not against the transcript's name. The voice guess is the line's *best* person from section 3, recorded with the answer (`voice_reviews.app_profile_id` and `app_confidence`).
+
+- Named Charlotta, sounds like Ingvar, you say Ingvar: right.
+- You say someone other than the voice guess: wrong.
+- Lines where the app had no voice guess (tier 0 samples, or a time before anyone had clips) and checks of unverified clips don't count either way.
+
+Answers in the existing transcript review bar and Suggested clips card follow the same rule, so "Voice known" means one thing everywhere. The thresholds in `voiceState` (`voiceMatcher.js`) stay as they are.
 
 ### 4. What earns a place in a person's queue
 
