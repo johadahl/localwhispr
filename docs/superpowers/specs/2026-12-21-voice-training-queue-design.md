@@ -13,7 +13,7 @@ The case that started this: in "Check-in AI inititive" (Dec 21), diarization spl
 - **Suggestions only come from a small pool** (`suggestionsFor`, `src/helpers/peopleDirectory.js`): lines the app already gave to the person, plus unnamed speakers in meetings they were invited to. A line named for someone else is never offered, even if it is this person.
 - **Naming a group marks every line as confirmed by the user.** `normalizeTranscriptSegment` (`src/utils/transcriptSpeakerState.ts`) defaults any locked line's `speakerLockSource` to `"user"`, and `isUserConfirmed` (`peopleDirectory.js`) skips every such line. In the Dec 21 meeting all 455 far-side lines carry `"user"`, but only about 10 have `speakerReviewed`. The meeting therefore offers no suggestions for anyone.
 - **Certainty is per voice group, not per line.** `scoreFor` scores a line by its group's voiceprint (`note_speaker_embeddings`, one row per group per meeting). Every line in "Charlotta's" group gets the same score, so a new clip for Ingvar can never move a single line in that group.
-- **Fillers come first.** Lines without a score tie, and the tie breaks shortest first. The only floor is 1.5 s, and the timing estimate stretches a "Mm" to about 2 s.
+- **Fillers come first.** Lines without a score tie, and the tie breaks shortest first. The only floor is 1.5 s. A one-word estimate is 1.2 s (`MIN_LINE_MS`, `meetingRecordingTimeline.js`), but a "Mm" passes whenever the next line starts later or the provider sent its range.
 
 ## Goals
 
@@ -48,7 +48,9 @@ The case that started this: in "Check-in AI inititive" (Dec 21), diarization spl
 
 ### 1. "Heard" is separate from "locked"
 
-A line counts as **heard** only if the user heard it. That means one of: it has `speakerReviewed`, it has a `voice_reviews` row, or a verified clip covers it. Locking stays as it is for the transcript (diarization must still not relabel a named line), but the People queue uses *heard*, not *locked*. `isUserConfirmed` in `peopleDirectory.js` becomes "heard", and lines named through their group become candidates again.
+A line counts as **heard** only if the user heard it. That means one of: it has `speakerReviewed`, it has a `voice_reviews` row, or a clip cut from that single line covers it (origin "line"; a clip cut by naming a group doesn't count). Locking stays as it is for the transcript (diarization must still not relabel a named line), but the People queue uses *heard*, not *locked*. `isUserConfirmed` in `peopleDirectory.js` becomes "heard". It must stop reading `speakerNameFromUser` and `speakerLockSource`, since `lockToName` (`peopleService.js`) sets both on every line of a named group. Lines named through their group become candidates again.
+
+A "Not P" answer settles the line for P only: it is never offered to P again. It stays a candidate for others, but only in tiers 1 and 2, since "not Ingvar" doesn't say who it is. (My call.)
 
 Data from older builds: a line locked one by one before `speakerReviewed` existed will look unheard. It is only offered when its voice disagrees with its name, which is acceptable.
 
@@ -62,7 +64,8 @@ New table `line_voiceprints` (note, recording, line key, source, speech start an
 Rules:
 - Lines with less than 1.5 s of speech get no voiceprint. Longer lines use their middle 10 s at most, the same cut as clips (`voiceClips.js`).
 - Each track is decoded once per job and cut in memory, never one ffmpeg run per line. Memory stays bounded (decode in windows).
-- Embeddings go through the existing ONNX worker (`speakerEmbeddings.extractEmbeddingFromSamples`), at low priority. The job yields to a live recording.
+- Embeddings go through the existing ONNX worker (`speakerEmbeddings.extractEmbeddingFromSamples`). Its queue is one FIFO with no priority, so the job feeds it a small batch at a time and pauses while a recording is live or an answer's clip is being cut. Clip cuts must never wait behind a backfill.
+- A line's voiceprint is taken from detected speech inside its window where that's cheap, so an estimated window (400 ms a word when the provider sent no end) pulls in less of its neighbours.
 - Rows are removed with their recording (retention sweep, note delete, Reset app data) and rebuilt when `EMBEDDING_VERSION` changes, like clips.
 - A line whose text or timing was edited (split, merge) gets its voiceprint rebuilt on the next pass. The line key already changes.
 
@@ -78,7 +81,7 @@ This runs in main whenever voices change (`people-changed`). It's dot products o
 
 ### 4. What earns a place in a person's queue
 
-A clip is **useful** if it has at least 4 s of speech and at least 6 words, and isn't filler only (a short per-language list: mm, yeah, ok, ja, precis, exakt, …). Clips that aren't useful are only offered when no useful ones are left, and then at most 3 in a row, longest first.
+A clip is **useful** if it has at least 6 words and at least 3 s of speech (from the provider's range when sent, otherwise the estimate, where the word count is what really decides; my call), and isn't filler only (a short per-language list: mm, yeah, ok, ja, precis, exakt, …). Clips that aren't useful are only offered when no useful ones are left, and then at most 3 in a row, longest first.
 
 Candidates for person P (unheard, not rejected for P, not covered by a clip):
 
@@ -91,14 +94,15 @@ Candidates for person P (unheard, not rejected for P, not covered by a clip):
 
 Order within a tier: smallest margin first, then longer speech first. No more than 2 clips in a row from the same voice group in the same meeting, so one answer's lesson spreads.
 
-Tier 0 replaces today's "unnamed speakers" rule and covers Ingvar's case: he was invited, and every group in the meeting had someone else's name.
+Tier 0 replaces today's "unnamed speakers" rule and covers Ingvar's case: he was invited, and every group in the meeting had someone else's name. A tier-0 yes confirms that one line only. Unlike today's speaker-kind yes (`setSpeakerMapping`), it never renames the group. If the group carries someone else's name, the answer opens the group view (section 6) for it. (My call.)
 
 ### 5. The training session (focused)
 
 - **Entry:** a "Train {{name}}'s voice" button on the person's Voice card, enabled when the queue has a useful clip. The Suggested voice clips card stays on the page, showing the next 3. Its rows refill as answers come in.
 - **One clip at a time.** It plays automatically when shown. The card shows the line's text, a line of context before and after it (dimmed), the meeting, day and time, and why it was picked (the tier wording above, with the two names).
 - **Answers:** `Y` It's {{name}} · `N` Not {{name}} · `O` Someone else (the existing speaker picker) · `S` Skip (not recorded, shown again later in the session's end) · `Space` replay · `←` back to the last answer (undoes it) · `Esc` closes.
-- **After each answer** the existing paths run (`people-answer-suggestion`: transcript edit, clip, review, rejection). Main rescores and the session takes the new top of the queue, never a stale pre-fetched list. The session's header shows what changed: "Ingvar's voice: 7 → 8 clips" and, when the queue moved, "3 new lines now sound like Ingvar".
+- **Layout:** a modal over the person page (mockup tab 2). Esc closes it and returns focus to the Train button.
+- **After each answer** the existing paths run (`people-answer-suggestion`: transcript edit, clip, review, rejection). For the yes case, the line's stored voiceprint is used as the new clip's embedding (it's the same middle-10 s window), so main rescores at once and the clip file is cut afterwards. The session then takes the new top of the queue, never a stale pre-fetched list. (My call: this is what makes the 200 ms possible.) The session's header shows what changed: "Ingvar's voice: 7 → 8 clips" and, when the queue moved, "3 new lines now sound like Ingvar".
 - **Progress** toward "Voice known" uses the existing rule (`voiceState`: clips from 3 meetings, 9 of 10 reviewed lines right over the last 3 meetings), shown as its two parts. When one meeting can't get there, the card says so ("Needs clips from 2 more meetings").
 - **End:** when no useful clips are left: "Nothing more worth reviewing for Ingvar right now", the session's count, and the voice state.
 - A note still recording is never offered (today's rule).
@@ -124,7 +128,7 @@ An unheard line whose best match differs from its name, with margin ≥ 0.08, sh
 
 ## Left to the builder
 
-- The exact numbers (4 s / 6 words, margins 0.05 and 0.08, banner at 10 lines, 3 confirmations) as named constants. Tune them against the Dec 21 meeting, backed up in `~/Library/Application Support/localwhispr-backups/2026-12-21-check-in-ai/`.
+- The exact numbers (6 words / 3 s, margins 0.05 and 0.08, banner at 10 lines, 3 confirmations) as named constants. Tune them against the Dec 21 meeting, backed up in `~/Library/Application Support/localwhispr-backups/2026-12-21-check-in-ai/`.
 - The filler lists per language.
 - The table's indexes, and how the job is scheduled and resumed.
 - How "back" undoes an answer (likely the inverse of `people-answer-suggestion`).
