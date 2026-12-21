@@ -443,3 +443,13 @@ test("two confirmations of the same line at once make one clip", { skip }, async
   assert.equal(results[0].profileId, results[1].profileId);
   assert.equal(service.voice.listClips(results[0].profileId).length, 1);
 });
+
+test("isBusy is true while a confirmation is queued", async () => {
+  const service = new VoiceClipService({ database: null, recordings: null, embedder: null });
+  assert.equal(service.isBusy(), false);
+  const run = service.confirm({ noteId: 1 });
+  assert.equal(service.isBusy(), true);
+  await run;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(service.isBusy(), false);
+});

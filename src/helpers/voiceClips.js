@@ -82,6 +82,10 @@ class VoiceClipService {
     return this.database.voice;
   }
 
+  isBusy() {
+    return this._queues.size > 0;
+  }
+
   _manifestFor(noteId, line) {
     if (line.recordingId) return this.recordings.getManifest(noteId, line.recordingId);
     return manifestForLine(this.recordings.listForNote(noteId), line);
@@ -487,7 +491,11 @@ class VoiceClipService {
 module.exports = {
   MAX_CLIP_MS,
   MIN_CLIP_MS,
+  MIN_CLIP_RMS,
   VoiceClipService,
   clipWindow,
+  float32ToBuffer,
+  rms,
   selectCleanLines,
+  talkedOver,
 };

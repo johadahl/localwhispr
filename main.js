@@ -1293,5 +1293,6 @@ function performSyncTeardown() {
   if (meetingAecManager) meetingAecManager.stop().catch(() => {});
   require("./src/helpers/mediaPlayer").close();
   if (ipcHandlers) ipcHandlers._cleanupTextEditMonitor();
+  ipcHandlers?._lineVoiceprints?.stop();
   if (textEditMonitor) textEditMonitor.stopMonitoring();
 }

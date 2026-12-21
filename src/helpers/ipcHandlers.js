@@ -1339,6 +1339,20 @@ class IPCHandlers {
     return this._voiceClips;
   }
 
+  get lineVoiceprints() {
+    if (!this._lineVoiceprints) {
+      const { LineVoiceprintJob } = require("./lineVoiceprints");
+      this._lineVoiceprints = new LineVoiceprintJob({
+        database: this.databaseManager,
+        recordings: this.meetingRecordings,
+        embedder: require("./speakerEmbeddings"),
+        isBusy: () => this._activeMeetingNoteId != null || this.voiceClips.isBusy(),
+        onUpdated: () => broadcastToWindows("people-changed"),
+      });
+    }
+    return this._lineVoiceprints;
+  }
+
   get peopleService() {
     if (!this._peopleService) {
       const { PeopleService } = require("./peopleService");
@@ -1373,6 +1387,9 @@ class IPCHandlers {
       const liveNoteIds = this.databaseManager.getAllNoteIds?.() ?? null;
       const orphans = liveNoteIds ? this.meetingRecordings.deleteOrphans(liveNoteIds) : 0;
       if (deleted > 0 || orphans > 0) broadcastToWindows("people-changed");
+      this.databaseManager.voice.deleteLineVoiceprints({
+        keepRecordingIds: this.meetingRecordings.listAll().map((manifest) => manifest.id),
+      });
     } catch (error) {
       debugLogger.warn("Meeting recording cleanup failed", { error: error.message }, "meeting");
     }
@@ -1385,6 +1402,7 @@ class IPCHandlers {
       await this.meetingRecordings.finalize(recordingId);
       broadcastToWindows("people-changed");
       if (noteId != null) broadcastToWindows("meeting-recording-ready", { noteId, recordingId });
+      void this.lineVoiceprints.enqueue(noteId, recordingId);
     } catch (error) {
       debugLogger.warn(
         "Meeting recording could not be finished",
@@ -1401,6 +1419,7 @@ class IPCHandlers {
       for (const manifest of this.meetingRecordings.listAll()) {
         await this.voiceClips.processPending(manifest.noteId);
       }
+      void this.lineVoiceprints.backfill();
     } catch (error) {
       debugLogger.warn("Meeting recording recovery failed", { error: error.message }, "meeting");
     }
@@ -15854,6 +15873,7 @@ class IPCHandlers {
         this.meetingRecordings.deleteNote(id);
         this.voiceClips.dropPending(id);
         broadcastToWindows("people-changed");
+        this.databaseManager.voice.deleteLineVoiceprints({ noteId: id });
       } catch (error) {
         debugLogger.warn("Meeting recording delete failed", { error: error.message }, "meeting");
       }
