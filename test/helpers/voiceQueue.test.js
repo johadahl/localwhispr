@@ -14,8 +14,10 @@ const {
   MOVE_AFTER_YES,
   isFillerOnly,
   isUseful,
+  queueFor,
   scoreLines,
 } = require("../../src/helpers/voiceQueue.js");
+const { lineKey } = require("../../src/helpers/peopleDirectory.js");
 
 const axis = (index, dim = 4) => {
   const vector = new Float32Array(dim);
@@ -48,8 +50,14 @@ test("constants have the specified values", () => {
 test("fillers are not useful", () => {
   assert.equal(isUseful({ words: 1, speechMs: 2000, text: "Mm" }), false);
   assert.equal(isUseful({ words: 6, speechMs: 4000, text: "ja ja precis precis ja ja" }), false);
-  assert.equal(isUseful({ words: 8, speechMs: 4000, text: "Vi behöver ha en tydlig ägare för det" }), true);
-  assert.equal(isUseful({ words: 8, speechMs: 2900, text: "Vi behöver ha en tydlig ägare för det" }), false);
+  assert.equal(
+    isUseful({ words: 8, speechMs: 4000, text: "Vi behöver ha en tydlig ägare för det" }),
+    true
+  );
+  assert.equal(
+    isUseful({ words: 8, speechMs: 2900, text: "Vi behöver ha en tydlig ägare för det" }),
+    false
+  );
   assert.equal(isUseful({ words: 5, speechMs: 4000, text: "Vi behöver ha en ägare" }), false);
 });
 
@@ -101,4 +109,469 @@ test("scoreLines passes an injected similarity through", () => {
   );
   assert.equal(s.get("2|b").best.key, "hi");
   assert.ok(Math.abs(s.get("2|b").margin - 0.7) < 1e-9);
+});
+
+const NOTE_ID = 21;
+const REC = "rec21";
+const T0 = Date.UTC(2026, 11, 21, 9, 0, 0);
+const GROUP_SIMS = {
+  speaker_0: { c: 0.8, f: 0.2, i: 0.1 },
+  speaker_1: { c: 0.2, f: 0.8, i: 0.1 },
+  speaker_2: { c: 0.1, f: 0.75, i: 0.2 },
+};
+const SOUNDS_LIKE_INGVAR = { c: 0.4, f: 0.2, i: 0.8 };
+
+const line = (speaker, t, text, { dur = 6, sims, seg = {} } = {}) => ({
+  seg: { source: "system", speaker, timestamp: t, text, recordingId: REC, ...seg },
+  dur,
+  sims: sims ?? GROUP_SIMS[speaker],
+});
+
+const BASE_LINES = [
+  line("speaker_0", 0, "Välkomna allihop, vi börjar med en snabb runda"),
+  line("speaker_1", 10, "Jag har tittat på datan från förra veckan och den ser bra ut"),
+  line("speaker_2", 20, "Vi borde prata om hur vi tar det här vidare", { dur: 8 }),
+  line("speaker_0", 30, "Ja precis", { dur: 1.6 }),
+  line("speaker_2", 40, "Och vem tar ansvar för nästa steg i planen framåt", { dur: 10 }),
+  line("speaker_1", 55, "Det låter som en rimlig plan för oss alla", { dur: 5 }),
+];
+
+const PEOPLE = {
+  charlotta: { key: "p:1", profileId: 1, name: "Charlotta", email: "charlotta@example.com" },
+  filip: { key: "p:2", profileId: 2, name: "Filip", email: "filip@example.com" },
+  ingvar: { key: "p:3", profileId: 3, name: "Ingvar", email: "ingvar@example.com" },
+};
+const INGVAR_PERSON = { ...PEOPLE.ingvar, isSelf: false };
+
+const keyOf = (entry) => lineKey(entry.seg);
+const wordCount = (text) => text.trim().split(/\s+/).length;
+
+function build(extra = [], { ingvarClips = true, clips = [], lines = null, ...overrides } = {}) {
+  const all = [...(lines ?? BASE_LINES), ...extra];
+  const note = {
+    id: NOTE_ID,
+    title: "Check-in AI inititive",
+    created_at: "2026-12-21 09:00:00",
+    participants: JSON.stringify([
+      { email: "charlotta@example.com", displayName: "Charlotta" },
+      { email: "filip@example.com", displayName: "Filip" },
+      { email: "ingvar@example.com", displayName: "Ingvar" },
+      { email: "me@example.com", displayName: "Me", self: true },
+    ]),
+    transcript: JSON.stringify(all.map((entry) => entry.seg)),
+  };
+  const manifest = {
+    id: REC,
+    noteId: NOTE_ID,
+    createdAt: T0,
+    startMs: T0,
+    lineRanges: Object.fromEntries(
+      all.map((entry) => [
+        `system|${entry.seg.timestamp.toFixed(2)}`,
+        entry.seg.timestamp + entry.dur,
+      ])
+    ),
+    tracks: { system: { firstSampleAt: T0, gaps: [], durationMs: 600000 } },
+  };
+  const voiceprints = all
+    .filter((entry) => entry.dur >= 1.5)
+    .map((entry) => ({
+      noteId: NOTE_ID,
+      recordingId: REC,
+      lineKey: keyOf(entry),
+      source: "system",
+      startMs: T0 + entry.seg.timestamp * 1000,
+      endMs: T0 + (entry.seg.timestamp + entry.dur) * 1000,
+      words: wordCount(entry.seg.text),
+      speechMs: entry.dur * 1000,
+      embedding: entry.sims,
+    }));
+  const voices = [
+    { ...PEOPLE.charlotta, isSelf: false, clipEmbeddings: [{ who: "c" }] },
+    { ...PEOPLE.filip, isSelf: false, clipEmbeddings: [{ who: "f" }] },
+    { ...PEOPLE.ingvar, isSelf: false, clipEmbeddings: ingvarClips ? [{ who: "i" }] : [] },
+  ];
+  const similarity = (embedding, clip) => embedding?.[clip.who] ?? 0;
+  return {
+    person: INGVAR_PERSON,
+    ctx: {
+      notes: [note],
+      mappingsByNote: new Map([
+        [
+          NOTE_ID,
+          new Map([
+            ["speaker_0", { profile_id: 1, display_name: "Charlotta" }],
+            ["speaker_1", { profile_id: 2, display_name: "Filip" }],
+            ["speaker_2", { profile_id: 2, display_name: "Filip" }],
+          ]),
+        ],
+      ]),
+      manifestsByNote: new Map([[NOTE_ID, [manifest]]]),
+      similarity,
+      voices,
+      voiceprintsByLine: new Map(voiceprints.map((vp) => [`${vp.noteId}|${vp.lineKey}`, vp])),
+      scores: scoreLines(voiceprints, voices, similarity),
+      unverifiedClips: clips.filter((clip) => clip.origin === "speaker" && !clip.verified),
+      hasClip: (noteId, recordingId, source, start, end) =>
+        clips.some(
+          (clip) =>
+            clip.note_id === noteId &&
+            clip.recording_id === recordingId &&
+            clip.source === source &&
+            clip.start_ms < end &&
+            clip.end_ms > start
+        ),
+      ...overrides,
+    },
+  };
+}
+
+const clipRow = (id, profileId, t, dur, text, extra = {}) => ({
+  id,
+  profile_id: profileId,
+  note_id: NOTE_ID,
+  recording_id: REC,
+  source: "system",
+  start_ms: T0 + t * 1000,
+  end_ms: T0 + (t + dur) * 1000,
+  text,
+  origin: "speaker",
+  verified: null,
+  ...extra,
+});
+
+const times = (cards) => cards.map((card) => card.line.timestamp);
+const maxRun = (cards, same) => {
+  let best = 0;
+  let run = 0;
+  cards.forEach((card, index) => {
+    run = index > 0 && same(cards[index - 1], card) ? run + 1 : 1;
+    best = Math.max(best, run);
+  });
+  return best;
+};
+const mismatchLine = (t = 70, speaker = "speaker_0") =>
+  line(speaker, t, "Jag tror att vi kan landa det här innan jul", { sims: SOUNDS_LIKE_INGVAR });
+
+test("a person with no clips gets one sample per group in their meetings", () => {
+  const { person, ctx } = build([], { ingvarClips: false });
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(
+    cards.map((card) => [card.kind, card.tier, card.speakerId, card.line.timestamp]),
+    [
+      ["sample", 0, "speaker_2", 40],
+      ["sample", 0, "speaker_0", 0],
+      ["sample", 0, "speaker_1", 10],
+    ]
+  );
+  assert.deepEqual(
+    cards.map((card) => card.alternative?.name),
+    ["Filip", "Charlotta", "Filip"]
+  );
+  assert.deepEqual(cards[1].alternative, {
+    name: "Charlotta",
+    profileId: 1,
+    email: "charlotta@example.com",
+    isSelf: false,
+  });
+  assert.deepEqual(cards[1].named, { name: "Charlotta", profileId: 1 });
+  assert.ok(cards.every((card) => card.voiceGuess === null && card.useful));
+  assert.equal(cards[0].id, `sample:${NOTE_ID}|speaker_2`);
+  assert.equal(cards[0].groupKey, `${NOTE_ID}|speaker_2`);
+  assert.equal(cards[0].lineCount, 2);
+  assert.equal(cards[0].recordingId, REC);
+  assert.equal(cards[0].appProfileId, null);
+});
+
+test("a group with no useful line offers its longest line last", () => {
+  const { person, ctx } = build([], {
+    ingvarClips: false,
+    lines: [
+      ...BASE_LINES.filter((entry) => entry.seg.speaker !== "speaker_0"),
+      line("speaker_0", 60, "Ja precis", { dur: 1.6 }),
+      line("speaker_0", 70, "Mm okej", { dur: 2.4 }),
+      line("speaker_0", 80, "Ja", { dur: 1 }),
+    ],
+  });
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(
+    cards.map((card) => [card.speakerId, card.line.timestamp, card.useful]),
+    [
+      ["speaker_2", 40, true],
+      ["speaker_1", 10, true],
+      ["speaker_0", 70, false],
+    ]
+  );
+});
+
+test("a line named Charlotta that sounds like Ingvar is tier 1 with Charlotta as alternative", () => {
+  const mismatch = mismatchLine();
+  const { person, ctx } = build([mismatch]);
+  const cards = queueFor(person, ctx);
+  assert.equal(cards.length, 1);
+  const [card] = cards;
+  assert.equal(card.id, `line:${NOTE_ID}|${keyOf(mismatch)}`);
+  assert.equal(card.kind, "line");
+  assert.equal(card.tier, 1);
+  assert.deepEqual(card.named, { name: "Charlotta", profileId: 1 });
+  assert.deepEqual(card.alternative, {
+    name: "Charlotta",
+    profileId: 1,
+    email: "charlotta@example.com",
+    isSelf: false,
+  });
+  assert.equal(card.voiceGuess.key, "p:3");
+  assert.equal(card.voiceGuess.name, "Ingvar");
+  assert.equal(card.appProfileId, 3);
+  assert.equal(card.useful, true);
+  assert.equal(card.groupKey, `${NOTE_ID}|speaker_0`);
+  assert.equal(card.lineKey, keyOf(mismatch));
+  assert.equal(card.durationMs, 6000);
+  assert.equal(card.certaintyLabel, "strong");
+  assert.deepEqual(card.context, {
+    before: { name: "Filip", text: "Det låter som en rimlig plan för oss alla" },
+    after: null,
+  });
+  assert.equal(queueFor(person, build([mismatch]).ctx)[0].id, card.id);
+});
+
+test("close calls are tier 2 with the runner-up as alternative", () => {
+  const filipBest = line("speaker_1", 70, "Vi kan nog använda samma mall som förra gången", {
+    sims: { c: 0.2, f: 0.7, i: 0.68 },
+  });
+  const ingvarBest = line("speaker_2", 80, "Jag skickar ut en sammanfattning efter mötet", {
+    sims: { c: 0.65, f: 0.3, i: 0.68 },
+  });
+  const { person, ctx } = build([ingvarBest, filipBest]);
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(times(cards), [70, 80]);
+  assert.ok(cards.every((card) => card.tier === 2));
+  assert.deepEqual(
+    cards.map((card) => [card.voiceGuess.name, card.alternative.name]),
+    [
+      ["Filip", "Filip"],
+      ["Ingvar", "Charlotta"],
+    ]
+  );
+});
+
+test("own lines below CHECK_BELOW are tier 3", () => {
+  const unsure = line("speaker_2", 70, "Jag håller med om att vi behöver en tydligare plan", {
+    sims: { c: 0.3, f: 0.2, i: 0.5 },
+    seg: { speakerName: "Ingvar" },
+  });
+  const sure = line("speaker_2", 80, "Det tar jag hand om direkt efter lunch idag", {
+    sims: { c: 0.2, f: 0.1, i: 0.8 },
+    seg: { speakerName: "Ingvar" },
+  });
+  const { person, ctx } = build([unsure, sure]);
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(times(cards), [70]);
+  assert.equal(cards[0].tier, 3);
+  assert.deepEqual(cards[0].named, { name: "Ingvar", profileId: 3 });
+  assert.equal(cards[0].alternative.name, "Charlotta");
+  assert.equal(cards[0].certaintyLabel, "unsure");
+});
+
+test("heard lines never appear", () => {
+  const reviewed = line("speaker_0", 70, "Jag tror att vi kan landa det här innan jul", {
+    sims: SOUNDS_LIKE_INGVAR,
+    seg: { speakerReviewed: true },
+  });
+  const inReview = line("speaker_0", 80, "Vi får se hur det går med budgeten i år", {
+    sims: SOUNDS_LIKE_INGVAR,
+  });
+  const clipped = line("speaker_0", 90, "Jag kollar med ekonomi om siffrorna stämmer", {
+    sims: SOUNDS_LIKE_INGVAR,
+  });
+  const open = line("speaker_0", 100, "Sen behöver vi boka ett uppföljningsmöte snart", {
+    sims: SOUNDS_LIKE_INGVAR,
+  });
+  const { person, ctx } = build([reviewed, inReview, clipped, open], {
+    reviewedKeys: (noteId) => new Set(noteId === NOTE_ID ? [keyOf(inReview)] : []),
+    hasLineClip: (noteId, recordingId, source, start) =>
+      noteId === NOTE_ID && recordingId === REC && start === T0 + 90000,
+  });
+  assert.deepEqual(times(queueFor(person, ctx)), [100]);
+});
+
+test("a group-named line is not heard and appears", () => {
+  const groupNamed = line("speaker_0", 70, "Jag tror att vi kan landa det här innan jul", {
+    sims: SOUNDS_LIKE_INGVAR,
+    seg: {
+      speakerName: "Charlotta",
+      speakerNameFromUser: true,
+      speakerLocked: true,
+      speakerLockSource: "user",
+    },
+  });
+  const { person, ctx } = build([groupNamed]);
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(times(cards), [70]);
+  assert.equal(cards[0].tier, 1);
+});
+
+test("fillers come after every useful card and at most 3 in a row", () => {
+  const extra = [
+    line("speaker_0", 70, "Ja precis", { dur: 2, sims: SOUNDS_LIKE_INGVAR }),
+    mismatchLine(80),
+    line("speaker_1", 90, "Mm okej", { dur: 2.5, sims: SOUNDS_LIKE_INGVAR }),
+    line("speaker_2", 100, "Precis exakt", { dur: 3, sims: SOUNDS_LIKE_INGVAR }),
+    line("speaker_1", 110, "Vi får se hur det går med budgeten i år", {
+      sims: SOUNDS_LIKE_INGVAR,
+    }),
+    line("speaker_0", 120, "Kort sagt", { dur: 1.8, sims: SOUNDS_LIKE_INGVAR }),
+    line("speaker_2", 130, "Ok ok", { dur: 1.7, sims: SOUNDS_LIKE_INGVAR }),
+  ];
+  const clips = [
+    clipRow(1, 3, 200, 2, "Ja"),
+    clipRow(2, 3, 210, 2, "Mm"),
+    clipRow(3, 3, 220, 2, "Okej"),
+    clipRow(4, 3, 230, 2, "Precis"),
+    clipRow(5, 3, 240, 6, "Det här är ett riktigt långt och användbart klipp"),
+  ];
+  const { person, ctx } = build(extra, { clips });
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(
+    cards.filter((card) => card.kind === "clip").map((card) => card.clipId),
+    [1, 2, 3, 5, 4]
+  );
+  const lineCards = cards.filter((card) => card.kind === "line");
+  assert.deepEqual(
+    lineCards.map((card) => card.useful),
+    [true, true, false, false, false, false, false]
+  );
+  assert.deepEqual(times(lineCards.slice(2)), [100, 90, 70, 120, 130]);
+  let run = 0;
+  cards.forEach((card, index) => {
+    run = card.useful ? 0 : run + 1;
+    if (cards.slice(index + 1).some((later) => later.useful)) {
+      assert.ok(run <= MAX_FILLER_RUN);
+    }
+  });
+});
+
+test("no more than 2 cards from one group in a row", () => {
+  const extra = [
+    line("speaker_0", 70, "Första raden som låter som Ingvar i mötet", {
+      sims: { c: 0.7, f: 0.1, i: 0.8 },
+    }),
+    line("speaker_0", 80, "Andra raden som låter som Ingvar i mötet", {
+      sims: { c: 0.65, f: 0.1, i: 0.8 },
+    }),
+    line("speaker_0", 90, "Tredje raden som låter som Ingvar i mötet", {
+      sims: { c: 0.6, f: 0.1, i: 0.8 },
+    }),
+    line("speaker_0", 100, "Fjärde raden som låter som Ingvar i mötet", {
+      sims: { c: 0.55, f: 0.1, i: 0.8 },
+    }),
+    line("speaker_1", 110, "En rad från Filips grupp som låter som Ingvar", {
+      sims: { c: 0.1, f: 0.4, i: 0.8 },
+    }),
+  ];
+  const { person, ctx } = build(extra);
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(times(cards), [70, 80, 110, 90, 100]);
+  assert.ok(maxRun(cards, (a, b) => a.groupKey === b.groupKey) <= MAX_SAME_GROUP_RUN);
+});
+
+test("unverified clips come first", () => {
+  const clips = [
+    clipRow(7, 3, 41, 6, "Och vem tar ansvar för nästa steg"),
+    clipRow(8, 1, 0, 6, "Välkomna allihop"),
+    clipRow(9, 3, 900, 4, "Ett klipp utan rad"),
+    clipRow(10, 3, 10, 6, "Verifierat", { verified: 1 }),
+  ];
+  const { person, ctx } = build([mismatchLine()], { clips });
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(
+    cards.map((card) => [card.kind, card.tier, card.clipId ?? null]),
+    [
+      ["clip", "unverified", 7],
+      ["clip", "unverified", 9],
+      ["line", 1, null],
+    ]
+  );
+  const [matched, orphan] = cards;
+  assert.equal(matched.id, "clip:7");
+  assert.equal(matched.line.timestamp, 40);
+  assert.equal(matched.speakerId, "speaker_2");
+  assert.equal(matched.groupKey, `${NOTE_ID}|speaker_2`);
+  assert.equal(matched.voiceGuess, null);
+  assert.deepEqual(matched.named, { name: "Filip", profileId: 2 });
+  assert.equal(matched.alternative.name, "Filip");
+  assert.equal(matched.context.before.text, "Ja precis");
+  assert.equal(orphan.alternative, null);
+  assert.deepEqual(orphan.context, { before: null, after: null });
+  assert.equal(orphan.line.text, "Ett klipp utan rad");
+  assert.equal(orphan.durationMs, 4000);
+});
+
+test("lines covered by any clip only appear as clip cards", () => {
+  const { person, ctx } = build([mismatchLine()], {
+    clips: [clipRow(4, 1, 71, 3, "Jag tror", { verified: 1 })],
+  });
+  assert.deepEqual(queueFor(person, ctx), []);
+});
+
+test("queue skips lines whose recording is gone", () => {
+  const other = { id: "rec-other", noteId: NOTE_ID, startMs: T0, tracks: {} };
+  for (const manifestsByNote of [new Map(), new Map([[NOTE_ID, [other]]])]) {
+    assert.deepEqual(queueFor(INGVAR_PERSON, build([mismatchLine()], { manifestsByNote }).ctx), []);
+    assert.deepEqual(
+      queueFor(INGVAR_PERSON, build([], { ingvarClips: false, manifestsByNote }).ctx),
+      []
+    );
+  }
+});
+
+test("notes still recording are never offered", () => {
+  const isNoteRecording = (noteId) => noteId === NOTE_ID;
+  assert.deepEqual(queueFor(INGVAR_PERSON, build([mismatchLine()], { isNoteRecording }).ctx), []);
+  assert.deepEqual(
+    queueFor(INGVAR_PERSON, build([], { ingvarClips: false, isNoteRecording }).ctx),
+    []
+  );
+});
+
+test("rejected for this person never appears; rejected for another person still appears for this one", () => {
+  const notIngvar = mismatchLine(70);
+  const notCharlotta = line("speaker_0", 80, "Vi får se hur det går med budgeten i år", {
+    sims: SOUNDS_LIKE_INGVAR,
+  });
+  const checkRejected = line("speaker_2", 90, "Jag håller med om att vi behöver en plan", {
+    sims: { c: 0.3, f: 0.2, i: 0.5 },
+    seg: { speakerName: "Ingvar" },
+  });
+  const rejectedBy =
+    (rejections) =>
+    (keys, noteId, { lineKey: key, speakerId } = {}) =>
+      noteId === NOTE_ID &&
+      (rejections.some(([who, rejected]) => keys.includes(who) && key === rejected) ||
+        (keys.includes("p:3") && speakerId === "speaker_1" && !key));
+  const { person, ctx } = build([notIngvar, notCharlotta, checkRejected], {
+    isRejected: rejectedBy([
+      ["p:3", keyOf(notIngvar)],
+      ["p:1", keyOf(notCharlotta)],
+      ["e:filip@example.com", keyOf(checkRejected)],
+    ]),
+  });
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(times(cards), [80]);
+  assert.equal(cards[0].tier, 1);
+
+  const samples = queueFor(
+    person,
+    build([], {
+      ingvarClips: false,
+      isRejected: rejectedBy([["p:2", keyOf(BASE_LINES[4])]]),
+    }).ctx
+  );
+  assert.deepEqual(
+    samples.map((card) => [card.speakerId, card.line.timestamp]),
+    [
+      ["speaker_2", 20],
+      ["speaker_0", 0],
+    ]
+  );
 });

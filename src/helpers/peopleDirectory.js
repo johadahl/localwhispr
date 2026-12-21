@@ -445,13 +445,16 @@ function suggestionsFor(person, ctx) {
 
 module.exports = {
   MAX_LINE_SUGGESTIONS_PER_MEETING,
+  MIN_SUGGESTION_MS,
   SELF_KEY,
   buildPeople,
+  certaintyLabel,
   emailKey,
   isSelfLine,
   isHeard,
   lineKey,
   normalizeEmail,
+  normalizeName,
   personVoice,
   prepareNote,
   profileKey,
