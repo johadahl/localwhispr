@@ -84,8 +84,10 @@ function sessionDelta(before: PersonDetail, after: PersonDetail): SessionDelta {
   return delta;
 }
 
-function usefulCards(person: PersonDetail) {
-  return person.suggestions.filter((card) => card.useful);
+const NO_IDS: ReadonlySet<string> = new Set();
+
+function usefulCards(person: PersonDetail, answered: ReadonlySet<string> = NO_IDS) {
+  return person.suggestions.filter((card) => card.useful && !answered.has(card.id));
 }
 
 function isTyping(target: EventTarget | null) {
@@ -127,6 +129,7 @@ function SessionBody({
   const [delta, setDelta] = useState<SessionDelta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [replaySignal, setReplaySignal] = useState(0);
+  const [answeredIds, setAnsweredIds] = useState<ReadonlySet<string>>(NO_IDS);
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const keyRef = useRef(initial.key);
@@ -134,6 +137,7 @@ function SessionBody({
   const skippedRef = useRef<string[]>([]);
   const shownRef = useRef<QueueCard | null>(pickSessionCard(usefulCards(initial), [], null));
   const historyRef = useRef<AnsweredEntry[]>([]);
+  const answeredIdsRef = useRef<ReadonlySet<string>>(NO_IDS);
   const busyRef = useRef(false);
   const pendingReloadRef = useRef(false);
   const mountedRef = useRef(true);
@@ -142,15 +146,27 @@ function SessionBody({
   const onOpenGroupRef = useRef(onOpenGroup);
   onOpenGroupRef.current = onOpenGroup;
 
-  const cards = useMemo(() => usefulCards(current), [current]);
+  const cards = useMemo(() => usefulCards(current, answeredIds), [current, answeredIds]);
   const card = pickSessionCard(cards, skipped, pinned);
   const name = current.isSelf ? youLabel : current.name;
 
   const show = useCallback((person: PersonDetail, pin: string | null) => {
-    shownRef.current = pickSessionCard(usefulCards(person), skippedRef.current, pin);
+    shownRef.current = pickSessionCard(
+      usefulCards(person, answeredIdsRef.current),
+      skippedRef.current,
+      pin
+    );
     currentRef.current = person;
     setCurrent(person);
     setPinned(shownRef.current?.id ?? null);
+  }, []);
+
+  const setAnsweredId = useCallback((id: string, isAnswered: boolean) => {
+    const next = new Set(answeredIdsRef.current);
+    if (isAnswered) next.add(id);
+    else next.delete(id);
+    answeredIdsRef.current = next;
+    setAnsweredIds(next);
   }, []);
 
   const load = useCallback(
@@ -169,6 +185,7 @@ function SessionBody({
       if (!mountedRef.current) return null;
       if (!result?.success || !result.person) {
         if (result?.error === "person_not_found") onCloseRef.current();
+        else setError((current) => current ?? "generic");
         return null;
       }
       keyRef.current = result.person.key;
@@ -245,6 +262,8 @@ function SessionBody({
         setAnswered((count) => count + 1);
         skippedRef.current = skippedRef.current.filter((id) => id !== shown.id);
         setSkipped(skippedRef.current);
+        setAnsweredId(shown.id, true);
+        show(before, null);
         if (value === "yes" && before.profileId == null && result.profileId != null) {
           keyRef.current = `p:${result.profileId}`;
         }
@@ -276,6 +295,7 @@ function SessionBody({
       if (result?.success || result?.error !== "recording") historyRef.current.splice(index, 1);
       setCanUndo(historyRef.current.some((item) => item.undoId));
       if (result?.success) {
+        setAnsweredId(entry.cardId, false);
         setAnswered((count) => Math.max(0, count - 1));
         setDelta({ undone: true });
       } else {
@@ -291,7 +311,11 @@ function SessionBody({
     skippedRef.current = [...skippedRef.current.filter((id) => id !== shown.id), shown.id];
     setSkipped(skippedRef.current);
     setDelta(null);
-    shownRef.current = pickSessionCard(usefulCards(currentRef.current), skippedRef.current, null);
+    shownRef.current = pickSessionCard(
+      usefulCards(currentRef.current, answeredIdsRef.current),
+      skippedRef.current,
+      null
+    );
     setPinned(shownRef.current?.id ?? null);
   };
 

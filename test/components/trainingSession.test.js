@@ -434,3 +434,54 @@ test("Space replays, and Escape closes the picker before the session", async (t)
   await settle();
   assert.equal(calls.close, 1);
 });
+
+test("a failed reload after an answer never answers the same line again", async (t) => {
+  const calls = await mount(t, {
+    start: person([card("a"), card("b")]),
+    api: {
+      answer: (_request, n) => ({ success: true, undoId: `u${n}` }),
+      get: (_key, n) =>
+        n === 1 ? { success: false, error: "x" } : { success: true, person: person([card("c")]) },
+    },
+  });
+  await press("1");
+  await settle();
+  assert.ok(dialogText().includes("Something went wrong. Try again."));
+  assert.ok(!dialogText().includes("Line a"));
+  assert.ok(dialogText().includes("Line b"));
+  assert.ok(dialogText().includes("1 answered · 1 left"));
+  await press("1");
+  await settle();
+  assert.deepEqual(
+    calls.answer.map((request) => request.suggestion.id),
+    ["line:a", "line:b"]
+  );
+  assert.ok(dialogText().includes("Line c"));
+  assert.ok(!dialogText().includes("Something went wrong"));
+});
+
+test("an undone card can be shown and answered again", async (t) => {
+  const calls = await mount(t, {
+    start: person([card("a"), card("b")]),
+    api: {
+      answer: (_request, n) => ({ success: true, undoId: `u${n}` }),
+      get: (_key, n) =>
+        n === 1
+          ? { success: false, error: "x" }
+          : { success: true, person: person([card("a"), card("b")]) },
+    },
+  });
+  await press("1");
+  await settle();
+  assert.ok(!dialogText().includes("Line a"));
+  await press("ArrowLeft");
+  await settle();
+  assert.deepEqual(calls.undo, ["u1"]);
+  assert.ok(dialogText().includes("Line a"));
+  await press("1");
+  await settle();
+  assert.deepEqual(
+    calls.answer.map((request) => request.suggestion.id),
+    ["line:a", "line:a"]
+  );
+});
