@@ -155,27 +155,34 @@ function groupVoices(noteId, namedName, ctx = {}) {
 }
 
 function groupMismatches(person, ctx = {}) {
+  const self = { key: person.key, profileId: person.profileId ?? null, name: person.name };
+  const isSelfVoice = (voice) => voice?.key === person.key;
   const mismatches = [];
   for (const note of ctx.notes || []) {
     if (ctx.isNoteRecording?.(note.id)) continue;
     const analysed = analyse(prepareNote(note), ctx);
     const names = new Map();
     for (const line of analysed.lines) {
-      if (line.heard || !line.named || line.voice?.key !== person.key) continue;
+      if (line.heard || !line.named || !line.voice) continue;
+      if (isSelfVoice(line.voice) === isPerson(line.named, self)) continue;
       const nameKey = normalizeName(line.named.name);
       if (!names.has(nameKey)) names.set(nameKey, line.named.name);
     }
     for (const name of names.values()) {
       const group = buildGroup(analysed, name, ctx);
-      const bucket = group.buckets.find((entry) => entry.voice?.key === person.key);
-      if (!bucket || isPerson(group.named, bucket.voice)) continue;
-      if (bucket.lineKeys.length < GROUP_MIN_LINES) continue;
-      mismatches.push({
-        noteId: note.id,
-        noteTitle: analysed.note.title,
-        namedName: group.named.name,
-        count: bucket.lineKeys.length,
-      });
+      const namedForPerson = isPerson(group.named, self);
+      for (const bucket of group.buckets) {
+        if (!bucket.voice || isPerson(group.named, bucket.voice)) continue;
+        if (!namedForPerson && !isSelfVoice(bucket.voice)) continue;
+        if (bucket.lineKeys.length < GROUP_MIN_LINES) continue;
+        mismatches.push({
+          noteId: note.id,
+          noteTitle: analysed.note.title,
+          namedName: group.named.name,
+          soundsLike: { name: bucket.voice.name, profileId: bucket.voice.profileId },
+          count: bucket.lineKeys.length,
+        });
+      }
     }
   }
   return mismatches;

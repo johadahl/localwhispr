@@ -151,6 +151,7 @@ export interface GroupMismatch {
   noteId: number;
   noteTitle: string;
   namedName: string;
+  soundsLike: { name: string; profileId: number | null };
   count: number;
 }
 

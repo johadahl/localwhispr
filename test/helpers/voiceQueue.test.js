@@ -830,12 +830,15 @@ test("groupMismatches reports 10 or more lines only", () => {
       noteId: NOTE_ID,
       noteTitle: "Check-in AI inititive",
       namedName: "Charlotta",
+      soundsLike: { name: "Ingvar", profileId: 3 },
       count: GROUP_MIN_LINES,
     },
   ]);
-  assert.deepEqual(groupMismatches({ ...PEOPLE.charlotta, isSelf: false }, ten), []);
+  assert.deepEqual(groupMismatches({ ...PEOPLE.filip, isSelf: false }, ten), []);
 
-  assert.deepEqual(groupMismatches(INGVAR_PERSON, build(mismatches(GROUP_MIN_LINES - 1)).ctx), []);
+  const nine = build(mismatches(GROUP_MIN_LINES - 1)).ctx;
+  assert.deepEqual(groupMismatches(INGVAR_PERSON, nine), []);
+  assert.deepEqual(groupMismatches({ ...PEOPLE.charlotta, isSelf: false }, nine), []);
 
   const all = mismatches(GROUP_MIN_LINES);
   const oneHeard = build(all, withReviews([[all[0], 1, 1]])).ctx;
@@ -843,6 +846,25 @@ test("groupMismatches reports 10 or more lines only", () => {
 
   const recording = build(all, { isNoteRecording: (noteId) => noteId === NOTE_ID }).ctx;
   assert.deepEqual(groupMismatches(INGVAR_PERSON, recording), []);
+});
+
+test("groupMismatches shows the same entry on the named person's page and the voice's", () => {
+  const lines = Array.from({ length: GROUP_MIN_LINES }, (_, index) =>
+    mismatchLine(200 + index * 10)
+  );
+  const { ctx } = build(lines);
+  const entry = {
+    noteId: NOTE_ID,
+    noteTitle: "Check-in AI inititive",
+    namedName: "Charlotta",
+    soundsLike: { name: "Ingvar", profileId: 3 },
+    count: GROUP_MIN_LINES,
+  };
+  const charlottaPage = groupMismatches({ ...PEOPLE.charlotta, isSelf: false }, ctx);
+  assert.equal(charlottaPage[0].soundsLike.name, "Ingvar");
+  assert.deepEqual(charlottaPage, [entry]);
+  assert.deepEqual(groupMismatches(INGVAR_PERSON, ctx), [entry]);
+  assert.deepEqual(groupMismatches({ ...PEOPLE.filip, isSelf: false }, ctx), []);
 });
 
 test("lineHints marks only unheard lines with a clear margin", () => {

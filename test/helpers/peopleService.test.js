@@ -855,9 +855,15 @@ const bucketFor = (group, profileId) =>
 test("moveLines is refused before canMove", { skip }, async (t) => {
   const fixture = await setupGroup(t);
   const { service, ingvarId, ingvarKey, tomasId, groupTimes, transcriptOf, voiceClips } = fixture;
-  assert.deepEqual(service.get(ingvarKey).groupMismatches, [
-    { noteId: 1, noteTitle: "Weekly", namedName: "Tomas", count: 10 },
-  ]);
+  const mismatch = {
+    noteId: 1,
+    noteTitle: "Weekly",
+    namedName: "Tomas",
+    soundsLike: { name: "Ingvar", profileId: ingvarId },
+    count: 10,
+  };
+  assert.deepEqual(service.get(ingvarKey).groupMismatches, [mismatch]);
+  assert.deepEqual(service.get(`p:${tomasId}`).groupMismatches, [mismatch]);
   await answerYes(service, ingvarKey, groupTimes.slice(0, 2));
   const early = bucketFor(service.groupVoices(1, "Tomas"), ingvarId);
   assert.deepEqual([early.yes, early.no, early.canMove, early.lineKeys.length], [2, 0, false, 8]);
@@ -945,4 +951,5 @@ test("moveLines names the lines but leaves them unheard and cuts no clips", { sk
   assert.equal(service.groupVoices(1, "Tomas").total, 1);
   assert.deepEqual(service.lineHints(1), []);
   assert.deepEqual(service.get(ingvarKey).groupMismatches, []);
+  assert.deepEqual(service.get(`p:${fixture.tomasId}`).groupMismatches, []);
 });
