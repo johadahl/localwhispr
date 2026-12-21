@@ -36,7 +36,23 @@ class AppleCalendarManager {
     return {
       connected: calendars.length > 0,
       sourceNames: [...new Set(calendars.map((cal) => cal.source_name).filter(Boolean))],
+      calendars: calendars.map((cal) => ({
+        id: cal.id,
+        title: cal.title,
+        color: cal.color || null,
+        sourceName: cal.source_name || null,
+        selected: cal.is_selected !== 0,
+      })),
     };
+  }
+
+  setCalendarSelection(calendarId, isSelected) {
+    const result = this.databaseManager.setAppleCalendarSelection(calendarId, isSelected);
+    if (!result.success) return result;
+    this.reminderScheduler.scheduleNextMeeting();
+    this._broadcastConnectionChanged();
+    broadcastToWindows("acal-events-synced", {});
+    return result;
   }
 
   start() {

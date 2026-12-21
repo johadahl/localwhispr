@@ -81,6 +81,7 @@ struct CalendarOut: Encodable {
     let title: String
     let color: String?
     let source_name: String?
+    let kind: String
 }
 
 struct AttendeeOut: Encodable {
@@ -254,6 +255,17 @@ func mapEvent(_ event: EKEvent) -> EventOut? {
 
 // MARK: - Snapshot
 
+func calendarKind(_ type: EKCalendarType) -> String {
+    switch type {
+    case .local: return "local"
+    case .calDAV: return "caldav"
+    case .exchange: return "exchange"
+    case .subscription: return "subscription"
+    case .birthday: return "birthday"
+    @unknown default: return "unknown"
+    }
+}
+
 func emitSnapshot() {
     let calendars = eventStore.calendars(for: .event)
 
@@ -262,7 +274,8 @@ func emitSnapshot() {
             id: calendar.calendarIdentifier,
             title: calendar.title,
             color: hexColor(calendar.cgColor),
-            source_name: calendar.source?.title
+            source_name: calendar.source?.title,
+            kind: calendarKind(calendar.type)
         )
     }
 

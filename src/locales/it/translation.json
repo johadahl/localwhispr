@@ -3440,7 +3440,12 @@
       "permissionDeniedDescription": "LocalWhispr ha bisogno dell'accesso al calendario per rilevare le riunioni. Attiva LocalWhispr in Impostazioni di Sistema, in Privacy e sicurezza → Calendari.",
       "openSettings": "Apri Impostazioni di Sistema",
       "connectFailed": "Connessione non riuscita",
-      "connectFailedDescription": "Si è verificato un errore durante la connessione a Calendar.app. Riavvia LocalWhispr e riprova."
+      "connectFailedDescription": "Si è verificato un errore durante la connessione a Calendar.app. Riavvia LocalWhispr e riprova.",
+      "selection": {
+        "title": "Suggerisci riunioni da",
+        "count": "{{selected}} di {{total}}",
+        "description": "I calendari non selezionati restano sincronizzati per collegare le note, ma non propongono mai di registrare."
+      }
     },
     "api": {
       "description": "Gestisci le chiavi API per l'accesso programmatico",

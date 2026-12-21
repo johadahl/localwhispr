@@ -64,6 +64,20 @@ import type {
   SkillWriteError,
 } from "./skills";
 
+export interface AppleCalendarInfo {
+  id: string;
+  title: string;
+  color: string | null;
+  sourceName: string | null;
+  selected: boolean;
+}
+
+export interface AppleCalendarConnectionStatus {
+  connected: boolean;
+  sourceNames: string[];
+  calendars?: AppleCalendarInfo[];
+}
+
 export type LocalTranscriptionProvider = "whisper" | "nvidia" | "cohere";
 
 export type ChineseScriptPreference = "simplified" | "traditional" | "as-transcribed";
@@ -2952,10 +2966,14 @@ declare global {
         requestId?: string
       ) => Promise<{ success: boolean; reason?: string; error?: string }>;
       acalDisconnect?: () => Promise<{ success: boolean; error?: string }>;
-      acalGetConnectionStatus?: () => Promise<{ connected: boolean; sourceNames: string[] }>;
+      acalGetConnectionStatus?: () => Promise<AppleCalendarConnectionStatus>;
+      acalSetCalendarSelection?: (
+        calendarId: string,
+        isSelected: boolean
+      ) => Promise<{ success: boolean; error?: string }>;
       openCalendarPrivacySettings?: () => Promise<{ success: boolean; error?: string }>;
       onAcalConnectionChanged?: (
-        callback: (data: { connected: boolean; sourceNames: string[] }) => void
+        callback: (data: AppleCalendarConnectionStatus) => void
       ) => () => void;
       onAcalEventsSynced?: (callback: (data: any) => void) => () => void;
 

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarDays, Loader2, Mail, Plus, Unlink } from "../icons";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { BIDI_VALUE_TOKEN, BidiInterpolatedText } from "../ui/BidiInterpolatedText";
 import { Badge } from "../ui/badge";
 import { SettingsPanel, SettingsPanelRow, SettingsRow } from "../ui/SettingsSection";
@@ -13,11 +14,76 @@ import { useSystemAudioPermission } from "../../hooks/useSystemAudioPermission";
 import { canManageSystemAudioInApp } from "../../utils/systemAudioAccess";
 import { connectCalendar } from "../../utils/calendarConnect";
 import type { CalendarAccount, MicrosoftCalendarAccount } from "../../types/calendar";
+import type { AppleCalendarInfo } from "../../types/electron";
 import { IntegrationsPane } from "./IntegrationsPane";
 import { useCalendarOAuthAvailability } from "../../utils/calendarOAuthAvailability";
 import googleCalendarIcon from "../../assets/icons/google-calendar.svg";
 import microsoftCalendarIcon from "../../assets/icons/microsoft-calendar.webp";
 import appleCalendarIcon from "../../assets/icons/apple-calendar.svg";
+
+function groupBySource(calendars: AppleCalendarInfo[]): [string, AppleCalendarInfo[]][] {
+  const groups = new Map<string, AppleCalendarInfo[]>();
+  for (const calendar of calendars) {
+    const source = calendar.sourceName ?? "";
+    groups.set(source, [...(groups.get(source) ?? []), calendar]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([source, list]) => [source, [...list].sort((a, b) => a.title.localeCompare(b.title))]);
+}
+
+interface AppleCalendarSelectionProps {
+  calendars: AppleCalendarInfo[];
+  onChange: (calendarId: string, selected: boolean) => void;
+}
+
+function AppleCalendarSelection({ calendars, onChange }: AppleCalendarSelectionProps) {
+  const { t } = useTranslation();
+  if (calendars.length === 0) return null;
+  const selectedCount = calendars.filter((calendar) => calendar.selected).length;
+  return (
+    <SettingsPanelRow>
+      <div className="ps-12">
+        <div className="flex items-baseline gap-2">
+          <p className="text-xs font-semibold text-primary">
+            {t("integrations.appleCalendar.selection.title")}
+          </p>
+          <span className="text-xs text-secondary">
+            {t("integrations.appleCalendar.selection.count", {
+              selected: selectedCount,
+              total: calendars.length,
+            })}
+          </span>
+        </div>
+        <p className="text-xs text-secondary/70 mt-0.5 leading-relaxed">
+          {t("integrations.appleCalendar.selection.description")}
+        </p>
+        {groupBySource(calendars).map(([source, list]) => (
+          <div key={source} className="mt-2">
+            {source && <p className="text-xs text-tertiary mb-0.5">{source}</p>}
+            {list.map((calendar) => (
+              <Checkbox
+                key={calendar.id}
+                checked={calendar.selected}
+                onChange={(selected) => onChange(calendar.id, selected)}
+                className="py-1 text-xs!"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full shrink-0 bg-text-tertiary"
+                    style={calendar.color ? { backgroundColor: calendar.color } : undefined}
+                  />
+                  <span className="truncate">{calendar.title}</span>
+                </span>
+              </Checkbox>
+            ))}
+          </div>
+        ))}
+      </div>
+    </SettingsPanelRow>
+  );
+}
 
 interface ProviderRowProps {
   icon: string;
@@ -178,6 +244,7 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
   const [showPermissionDialog, setShowPermissionDialog] = useState(false);
   const [isAppleConnecting, setIsAppleConnecting] = useState(false);
   const [appleSourceNames, setAppleSourceNames] = useState<string[]>([]);
+  const [appleCalendars, setAppleCalendars] = useState<AppleCalendarInfo[]>([]);
   const [confirmAppleDisconnect, setConfirmAppleDisconnect] = useState(false);
   const [appleConnectError, setAppleConnectError] = useState<"denied" | "failed" | null>(null);
   const [oauthError, setOauthError] = useState<{
@@ -261,7 +328,24 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
     await window.electronAPI?.acalDisconnect?.();
     setAppleCalendarConnected(false);
     setAppleSourceNames([]);
+    setAppleCalendars([]);
   }, [setAppleCalendarConnected]);
+
+  const handleAppleCalendarSelection = useCallback(
+    async (calendarId: string, selected: boolean) => {
+      setAppleCalendars((current) =>
+        current.map((calendar) =>
+          calendar.id === calendarId ? { ...calendar, selected } : calendar
+        )
+      );
+      const result = await window.electronAPI?.acalSetCalendarSelection?.(calendarId, selected);
+      if (result && !result.success) {
+        const status = await window.electronAPI?.acalGetConnectionStatus?.();
+        if (status) setAppleCalendars(status.calendars ?? []);
+      }
+    },
+    []
+  );
 
   const handleDisconnect = useCallback(
     async (email: string) => {
@@ -326,11 +410,13 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
       if (status) {
         setAppleCalendarConnected(status.connected);
         setAppleSourceNames(status.sourceNames);
+        setAppleCalendars(status.calendars ?? []);
       }
     });
     const unsub = window.electronAPI?.onAcalConnectionChanged?.((data) => {
       setAppleCalendarConnected(data.connected);
       setAppleSourceNames(data.sourceNames ?? []);
+      setAppleCalendars(data.calendars ?? []);
     });
     return () => unsub?.();
   }, [setAppleCalendarConnected]);
@@ -406,6 +492,13 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
               </button>
             </div>
           </SettingsPanelRow>
+        )}
+
+        {appleCalendarConnected && (
+          <AppleCalendarSelection
+            calendars={appleCalendars}
+            onChange={handleAppleCalendarSelection}
+          />
         )}
       </SettingsPanel>
 

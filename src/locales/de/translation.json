@@ -3451,7 +3451,12 @@
       "permissionDeniedDescription": "LocalWhispr benötigt Kalenderzugriff, um Besprechungen zu erkennen. Aktiviere LocalWhispr in den Systemeinstellungen unter Datenschutz & Sicherheit → Kalender.",
       "openSettings": "Systemeinstellungen öffnen",
       "connectFailed": "Verbindung fehlgeschlagen",
-      "connectFailedDescription": "Beim Verbinden mit Calendar.app ist ein Fehler aufgetreten. Starte LocalWhispr neu und versuche es erneut."
+      "connectFailedDescription": "Beim Verbinden mit Calendar.app ist ein Fehler aufgetreten. Starte LocalWhispr neu und versuche es erneut.",
+      "selection": {
+        "title": "Meetings vorschlagen aus",
+        "count": "{{selected}} von {{total}}",
+        "description": "Nicht ausgewählte Kalender werden weiter synchronisiert, um Notizen zu verknüpfen, schlagen aber nie eine Aufnahme vor."
+      }
     },
     "api": {
       "description": "Verwalte API-Schlüssel für programmatischen Zugriff",

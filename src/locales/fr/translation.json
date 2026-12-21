@@ -3459,7 +3459,12 @@
       "permissionDeniedDescription": "LocalWhispr a besoin d'accéder au calendrier pour détecter les réunions. Activez LocalWhispr dans Réglages Système, sous Confidentialité et sécurité → Calendriers.",
       "openSettings": "Ouvrir les Réglages Système",
       "connectFailed": "Échec de la connexion",
-      "connectFailedDescription": "Une erreur s'est produite lors de la connexion à Calendar.app. Redémarrez LocalWhispr et réessayez."
+      "connectFailedDescription": "Une erreur s'est produite lors de la connexion à Calendar.app. Redémarrez LocalWhispr et réessayez.",
+      "selection": {
+        "title": "Suggérer des réunions depuis",
+        "count": "{{selected}} sur {{total}}",
+        "description": "Les calendriers décochés restent synchronisés pour lier des notes, mais ne vous proposent jamais d'enregistrer."
+      }
     },
     "api": {
       "description": "Gérez les clés API pour un accès programmatique",

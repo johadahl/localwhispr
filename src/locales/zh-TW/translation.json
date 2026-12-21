@@ -3432,7 +3432,12 @@
       "permissionDeniedDescription": "LocalWhispr 需要日曆存取權限來偵測會議。請在系統設定的「隱私權與安全性」→「日曆」中啟用 LocalWhispr。",
       "openSettings": "打開系統設定",
       "connectFailed": "連線失敗",
-      "connectFailedDescription": "連線 Calendar.app 時發生錯誤。請重新啟動 LocalWhispr 後再試一次。"
+      "connectFailedDescription": "連線 Calendar.app 時發生錯誤。請重新啟動 LocalWhispr 後再試一次。",
+      "selection": {
+        "title": "從以下日曆建議會議",
+        "count": "{{selected}} / {{total}}",
+        "description": "未勾選的日曆仍會同步以便連結筆記，但不會提示你開始錄製。"
+      }
     },
     "api": {
       "description": "管理用於程式存取的 API 金鑰",
