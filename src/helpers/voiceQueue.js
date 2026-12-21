@@ -295,9 +295,8 @@ function voiceAlternative(score, env) {
 function tierOf(view, score, own, personKey) {
   const { best, margin } = score;
   const isBest = best.key === personKey;
-  if (view.named && !view.namesPerson && isBest && margin != null && margin >= MISMATCH_MARGIN) {
-    return 1;
-  }
+  const mismatch = margin == null ? own >= CHECK_BELOW : margin >= MISMATCH_MARGIN;
+  if (view.named && !view.namesPerson && isBest && mismatch) return 1;
   if (isBest && (!view.named || (margin != null && margin < CLOSE_MARGIN))) return 2;
   if (!isBest && own >= best.score - CLOSE_MARGIN) return 2;
   if (view.namesPerson && own < CHECK_BELOW) return 3;

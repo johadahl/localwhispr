@@ -146,7 +146,10 @@ const INGVAR_PERSON = { ...PEOPLE.ingvar, isSelf: false };
 const keyOf = (entry) => lineKey(entry.seg);
 const wordCount = (text) => text.trim().split(/\s+/).length;
 
-function build(extra = [], { ingvarClips = true, clips = [], lines = null, ...overrides } = {}) {
+function build(
+  extra = [],
+  { ingvarClips = true, otherClips = true, clips = [], lines = null, ...overrides } = {}
+) {
   const all = [...(lines ?? BASE_LINES), ...extra];
   const note = {
     id: NOTE_ID,
@@ -187,8 +190,8 @@ function build(extra = [], { ingvarClips = true, clips = [], lines = null, ...ov
       embedding: entry.sims,
     }));
   const voices = [
-    { ...PEOPLE.charlotta, isSelf: false, clipEmbeddings: [{ who: "c" }] },
-    { ...PEOPLE.filip, isSelf: false, clipEmbeddings: [{ who: "f" }] },
+    { ...PEOPLE.charlotta, isSelf: false, clipEmbeddings: otherClips ? [{ who: "c" }] : [] },
+    { ...PEOPLE.filip, isSelf: false, clipEmbeddings: otherClips ? [{ who: "f" }] : [] },
     { ...PEOPLE.ingvar, isSelf: false, clipEmbeddings: ingvarClips ? [{ who: "i" }] : [] },
   ];
   const similarity = (embedding, clip) => embedding?.[clip.who] ?? 0;
@@ -371,6 +374,50 @@ test("own lines below CHECK_BELOW are tier 3", () => {
   assert.deepEqual(cards[0].named, { name: "Ingvar", profileId: 3 });
   assert.equal(cards[0].alternative.name, "Charlotta");
   assert.equal(cards[0].certaintyLabel, "unsure");
+});
+
+test("with only P's voice known, a line named someone else that scores strong for P is tier 1", () => {
+  const charlottaLine = line("speaker_0", 70, "Jag tror att vi kan landa det här innan jul", {
+    sims: { i: 0.7 },
+  });
+  const filipLine = line("speaker_1", 80, "Vi får se hur det går med budgeten i år", {
+    dur: 9,
+    sims: { i: 0.65 },
+  });
+  const unnamed = line("speaker_9", 90, "Någon okänd säger något längre om planen här", {
+    sims: { i: 0.3 },
+  });
+  const { person, ctx } = build([charlottaLine, filipLine, unnamed], { otherClips: false });
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(
+    cards.map((card) => [card.line.timestamp, card.tier]),
+    [
+      [80, 1],
+      [70, 1],
+      [90, 2],
+    ]
+  );
+  assert.deepEqual(
+    cards.map((card) => card.alternative?.name ?? null),
+    ["Filip", "Charlotta", null]
+  );
+  assert.ok(cards.every((card) => card.voiceGuess.key === "p:3"));
+});
+
+test("with only P's voice known, a line named someone else that scores weak for P is in no tier", () => {
+  const weak = line("speaker_0", 70, "Jag tror att vi kan landa det här innan jul", {
+    sims: { i: 0.5 },
+  });
+  const ownWeak = line("speaker_2", 80, "Jag håller med om att vi behöver en tydligare plan", {
+    sims: { i: 0.5 },
+    seg: { speakerName: "Ingvar" },
+  });
+  const { person, ctx } = build([weak, ownWeak], { otherClips: false });
+  const cards = queueFor(person, ctx);
+  assert.deepEqual(
+    cards.map((card) => [card.line.timestamp, card.tier]),
+    [[80, 3]]
+  );
 });
 
 test("heard lines never appear", () => {
