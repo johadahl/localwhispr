@@ -194,7 +194,13 @@ test("someone with no voice is offered unnamed speakers from their meetings", as
       email: "oskar@example.com",
       state: "none",
       suggestions: [
-        suggestion(1, { kind: "speaker", speakerId: "speaker_2", lineCount: 205, certainty: null }),
+        suggestion(1, {
+          kind: "sample",
+          tier: 0,
+          speakerId: "speaker_2",
+          lineCount: 205,
+          certainty: null,
+        }),
       ],
     }),
     people: [summary()],

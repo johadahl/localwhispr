@@ -14452,6 +14452,27 @@ class IPCHandlers {
       broadcastToWindows("people-changed");
       return result;
     });
+    peopleCall("people-undo-answer", (_event, undoId) => {
+      const result = this.peopleService.undoAnswer(String(undoId || ""));
+      broadcastToWindows("people-changed");
+      return result;
+    });
+    peopleCall("people-group-voices", (_event, noteId, namedName) => ({
+      success: true,
+      group: this.peopleService.groupVoices(Number(noteId), String(namedName ?? "")),
+    }));
+    peopleCall("people-move-lines", (_event, request = {}) => {
+      const result = this.peopleService.moveLines({
+        ...(request && typeof request === "object" ? request : {}),
+        noteId: Number(request?.noteId),
+      });
+      broadcastToWindows("people-changed");
+      return result;
+    });
+    peopleCall("people-line-hints", (_event, noteId) => ({
+      success: true,
+      hints: this.peopleService.lineHints(Number(noteId)),
+    }));
     peopleCall("people-clip-audio", (_event, clipId) => {
       const clip = this.peopleService.readClip(Number(clipId));
       return clip ? { success: true, ...clip } : { success: false, error: "clip_not_found" };

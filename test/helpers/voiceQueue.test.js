@@ -678,3 +678,195 @@ test("rejected for this person never appears; rejected for another person still 
     ]
   );
 });
+
+const { groupMismatches, groupVoices, lineHints } = require("../../src/helpers/voiceGroups.js");
+
+const NOT_SURE = { c: 0.5, f: 0.1, i: 0.45 };
+
+function withReviews(rows) {
+  const byKey = new Map(
+    rows.map(([entry, answerProfileId, appProfileId = 3]) => [
+      keyOf(entry),
+      {
+        note_id: NOTE_ID,
+        line_key: keyOf(entry),
+        app_profile_id: appProfileId,
+        answer_profile_id: answerProfileId,
+        answer_label: null,
+      },
+    ])
+  );
+  return {
+    reviewOf: (noteId, key) => (noteId === NOTE_ID ? (byKey.get(key) ?? null) : null),
+    reviewedKeys: (noteId) => new Set(noteId === NOTE_ID ? byKey.keys() : []),
+  };
+}
+
+const answeredIngvar = (t) =>
+  line("speaker_0", t, "Jag tar det med ekonomi efter mötet idag", {
+    sims: SOUNDS_LIKE_INGVAR,
+    seg: { speakerName: "Ingvar", speakerReviewed: true },
+  });
+const bucketOf = (group, name) => group.buckets.find((bucket) => bucket.voice?.name === name);
+const notSure = (group) => group.buckets.find((bucket) => bucket.voice === null);
+
+test("groupVoices splits Charlotta's group into Charlotta, Ingvar and Not sure", () => {
+  const heard = line("speaker_0", 120, "Vi kör en runda till på fredag förmiddag", {
+    sims: SOUNDS_LIKE_INGVAR,
+    seg: { speakerReviewed: true },
+  });
+  const unsure = line("speaker_0", 100, "Jag vet inte riktigt vad vi ska göra här", {
+    sims: NOT_SURE,
+  });
+  const short = line("speaker_0", 110, "Okej då kör vi", { dur: 1.2 });
+  const mismatches = [mismatchLine(70), mismatchLine(80), mismatchLine(90)];
+  const { ctx } = build([...mismatches, unsure, short, heard]);
+  const group = groupVoices(NOTE_ID, "charlotta", ctx);
+  assert.equal(group.noteId, NOTE_ID);
+  assert.deepEqual(group.named, { name: "Charlotta", profileId: 1 });
+  assert.equal(group.total, 8);
+  assert.equal(group.heard, 1);
+  assert.deepEqual(
+    group.buckets.map((bucket) => [bucket.voice?.name ?? null, bucket.lineKeys.length]),
+    [
+      ["Charlotta", 2],
+      ["Ingvar", 3],
+      [null, 2],
+    ]
+  );
+  assert.deepEqual(bucketOf(group, "Charlotta").voice, {
+    key: "p:1",
+    profileId: 1,
+    name: "Charlotta",
+  });
+  assert.deepEqual(bucketOf(group, "Charlotta").samples, [
+    keyOf(BASE_LINES[0]),
+    keyOf(BASE_LINES[3]),
+  ]);
+  assert.deepEqual(
+    bucketOf(group, "Ingvar").lineKeys,
+    mismatches.map((entry) => keyOf(entry))
+  );
+  assert.deepEqual(bucketOf(group, "Ingvar").samples, [keyOf(mismatches[0]), keyOf(mismatches[1])]);
+  assert.deepEqual(notSure(group).lineKeys, [keyOf(unsure), keyOf(short)]);
+  assert.deepEqual(notSure(group).samples, [keyOf(unsure), keyOf(short)]);
+  assert.ok(group.buckets.every((bucket) => !bucket.canMove));
+  assert.equal(groupVoices(NOTE_ID, "Nobody", ctx).total, 0);
+  assert.equal(groupVoices(999, "Charlotta", ctx), null);
+});
+
+test("canMove needs 3 yes and no no", () => {
+  const open = [mismatchLine(70), mismatchLine(80)];
+  const answered = [answeredIngvar(130), answeredIngvar(140), answeredIngvar(150)];
+  const heardCharlotta = line("speaker_0", 160, "Det där sa jag faktiskt själv i förra veckan", {
+    sims: SOUNDS_LIKE_INGVAR,
+    seg: { speakerReviewed: true },
+  });
+  const ingvarBucket = (rows, overrides = {}) =>
+    bucketOf(
+      groupVoices(
+        NOTE_ID,
+        "Charlotta",
+        build([...open, ...answered, heardCharlotta], { ...withReviews(rows), ...overrides }).ctx
+      ),
+      "Ingvar"
+    );
+
+  const twoYes = ingvarBucket(answered.slice(0, 2).map((entry) => [entry, 3]));
+  assert.deepEqual([twoYes.yes, twoYes.no, twoYes.canMove], [2, 0, false]);
+
+  const threeYes = answered.map((entry) => [entry, 3]);
+  const ready = ingvarBucket(threeYes);
+  assert.deepEqual([ready.yes, ready.no, ready.canMove], [3, 0, true]);
+  assert.deepEqual(
+    ready.lineKeys,
+    open.map((entry) => keyOf(entry))
+  );
+
+  const toldCharlotta = ingvarBucket([...threeYes, [heardCharlotta, 1]]);
+  assert.deepEqual([toldCharlotta.yes, toldCharlotta.no, toldCharlotta.canMove], [3, 1, false]);
+
+  const toldNotIngvar = ingvarBucket([...threeYes, [heardCharlotta, null]]);
+  assert.deepEqual([toldNotIngvar.no, toldNotIngvar.canMove], [1, false]);
+
+  const rejected = ingvarBucket(threeYes, {
+    isRejected: (keys, noteId, { lineKey: key } = {}) =>
+      noteId === NOTE_ID && keys.includes("p:3") && key === keyOf(open[0]),
+  });
+  assert.deepEqual([rejected.yes, rejected.no, rejected.canMove], [3, 1, false]);
+
+  const charlotta = bucketOf(
+    groupVoices(
+      NOTE_ID,
+      "Charlotta",
+      build(
+        [...open],
+        withReviews([
+          [BASE_LINES[0], 1],
+          [BASE_LINES[3], 1],
+          [open[0], 1],
+        ])
+      ).ctx
+    ),
+    "Charlotta"
+  );
+  assert.equal(charlotta.yes, 2);
+  assert.equal(charlotta.canMove, false);
+});
+
+test("groupMismatches reports 10 or more lines only", () => {
+  const mismatches = (count, from = 200) =>
+    Array.from({ length: count }, (_, index) => mismatchLine(from + index * 10));
+  const ownLines = Array.from({ length: GROUP_MIN_LINES }, (_, index) =>
+    line("speaker_2", 400 + index * 10, "Jag tror att vi kan landa det här innan jul", {
+      sims: SOUNDS_LIKE_INGVAR,
+      seg: { speakerName: "Ingvar" },
+    })
+  );
+
+  const ten = build([...mismatches(GROUP_MIN_LINES), ...ownLines]).ctx;
+  assert.deepEqual(groupMismatches(INGVAR_PERSON, ten), [
+    {
+      noteId: NOTE_ID,
+      noteTitle: "Check-in AI inititive",
+      namedName: "Charlotta",
+      count: GROUP_MIN_LINES,
+    },
+  ]);
+  assert.deepEqual(groupMismatches({ ...PEOPLE.charlotta, isSelf: false }, ten), []);
+
+  assert.deepEqual(groupMismatches(INGVAR_PERSON, build(mismatches(GROUP_MIN_LINES - 1)).ctx), []);
+
+  const all = mismatches(GROUP_MIN_LINES);
+  const oneHeard = build(all, withReviews([[all[0], 1, 1]])).ctx;
+  assert.deepEqual(groupMismatches(INGVAR_PERSON, oneHeard), []);
+
+  const recording = build(all, { isNoteRecording: (noteId) => noteId === NOTE_ID }).ctx;
+  assert.deepEqual(groupMismatches(INGVAR_PERSON, recording), []);
+});
+
+test("lineHints marks only unheard lines with a clear margin", () => {
+  const open = mismatchLine(70);
+  const heard = line("speaker_0", 80, "Vi får se hur det går med budgeten i år", {
+    sims: SOUNDS_LIKE_INGVAR,
+    seg: { speakerReviewed: true },
+  });
+  const close = line("speaker_0", 90, "Jag vet inte riktigt vad vi ska göra här", {
+    sims: { c: 0.45, f: 0.1, i: 0.5 },
+  });
+  const ownName = line("speaker_2", 100, "Jag håller med om att vi behöver en plan", {
+    sims: SOUNDS_LIKE_INGVAR,
+    seg: { speakerName: "ingvar" },
+  });
+  const unnamed = line("speaker_9", 110, "Kan någon dela skärmen så vi ser siffrorna", {
+    sims: { c: 0.1, f: 0.8, i: 0.2 },
+  });
+  const { ctx } = build([open, heard, close, ownName, unnamed]);
+  assert.deepEqual(lineHints(NOTE_ID, ctx), [
+    { lineKey: keyOf(open), name: "Ingvar", profileId: 3 },
+    { lineKey: keyOf(unnamed), name: "Filip", profileId: 2 },
+  ]);
+  const recording = build([open], { isNoteRecording: (noteId) => noteId === NOTE_ID }).ctx;
+  assert.deepEqual(lineHints(NOTE_ID, recording), []);
+  assert.deepEqual(lineHints(999, ctx), []);
+});

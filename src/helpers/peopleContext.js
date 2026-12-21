@@ -41,12 +41,17 @@ function indexRejections(rows) {
 
 function indexReviews(reviews) {
   const byNote = new Map();
+  const byLine = new Map();
   for (const review of reviews) {
     const keys = byNote.get(review.note_id) ?? new Set();
     keys.add(review.line_key);
     byNote.set(review.note_id, keys);
+    byLine.set(`${review.note_id}|${review.line_key}`, review);
   }
-  return (noteId) => byNote.get(noteId) ?? NO_KEYS;
+  return {
+    reviewedKeys: (noteId) => byNote.get(noteId) ?? NO_KEYS,
+    reviewOf: (noteId, lineKey) => byLine.get(`${noteId}|${lineKey}`) ?? null,
+  };
 }
 
 function loadProfiles(db, clipsByProfile) {
@@ -134,7 +139,7 @@ function buildPeopleContext({ db, voice, recordings, retentionDays, similarity, 
       isNoteRecording,
       unverifiedClips: voice.unverifiedClips(),
       isRejected: indexRejections(voice.allRejections()),
-      reviewedKeys: indexReviews(voice.allReviews()),
+      ...indexReviews(voice.allReviews()),
       hasClip: (noteId, recordingId, source, startMs, endMs) =>
         covered(noteId, recordingId, source, startMs, endMs),
       hasLineClip: (noteId, recordingId, source, startMs, endMs) =>

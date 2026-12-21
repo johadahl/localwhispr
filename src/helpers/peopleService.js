@@ -9,6 +9,7 @@ const {
 const { buildPeopleContext } = require("./peopleContext");
 const { cosine, toFloat32 } = require("./voiceMatcher");
 const { queueFor } = require("./voiceQueue");
+const { bucketForLines, groupMismatches, groupVoices, lineHints } = require("./voiceGroups");
 const {
   lineEpochRange,
   manifestForLine,
@@ -212,7 +213,66 @@ class PeopleService {
       meetings: person.meetings,
       clips,
       suggestions,
+      groupMismatches: groupMismatches(person, ctx.queue),
     };
+  }
+
+  groupVoices(noteId, namedName) {
+    if (!Number.isInteger(noteId) || typeof namedName !== "string" || !namedName.trim()) {
+      throw personError("bad_request");
+    }
+    if (this.isNoteRecording(noteId)) throw personError("recording");
+    const group = groupVoices(noteId, namedName, this._context().queue);
+    if (!group) throw personError("note_not_found");
+    return group;
+  }
+
+  lineHints(noteId) {
+    if (!Number.isInteger(noteId) || this.isNoteRecording(noteId)) return [];
+    return lineHints(noteId, this._context().queue);
+  }
+
+  moveLines({ noteId, lineKeys, to } = {}) {
+    if (
+      !Number.isInteger(noteId) ||
+      !Array.isArray(lineKeys) ||
+      lineKeys.length === 0 ||
+      !lineKeys.every((key) => typeof key === "string") ||
+      !to ||
+      typeof to !== "object"
+    ) {
+      throw personError("bad_request");
+    }
+    if (this.isNoteRecording(noteId)) throw personError("recording");
+    const keys = [...new Set(lineKeys)];
+    let segments;
+    let indexes;
+    try {
+      ({ segments } = this._readTranscript(noteId));
+      indexes = keys.map((key) => segments.findIndex((entry) => lineKey(entry) === key));
+      if (indexes.some((index) => index < 0)) throw personError("line_not_found");
+    } catch (error) {
+      this.invalidate();
+      throw error;
+    }
+    const ctx = this._context().queue;
+    const bucket = bucketForLines(noteId, keys, ctx);
+    const voice = bucket?.voice ? ctx.voices.find((entry) => entry.key === bucket.voice.key) : null;
+    if (!bucket?.canMove || !voice || !this._isVoice(voice, to)) {
+      throw personError("move_not_allowed");
+    }
+    const name = voice.isSelf ? YOU : voice.name;
+    const next = [...segments];
+    for (const index of indexes) next[index] = lockToName(segments[index], name);
+    this._writeTranscript(noteId, next);
+    this.invalidate();
+    return { success: true, moved: indexes.length };
+  }
+
+  _isVoice(voice, to) {
+    if (Number.isInteger(to.profileId)) return to.profileId === voice.profileId;
+    if (to.isSelf) return Boolean(voice.isSelf);
+    return sameName(to.name, voice.name);
   }
 
   _readTranscript(noteId) {

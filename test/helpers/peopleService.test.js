@@ -12,7 +12,7 @@ const { getFFmpegPath } = require("../../src/helpers/ffmpegUtils");
 const { MeetingRecordings } = require("../../src/helpers/meetingRecordings.js");
 const { VoiceClipService } = require("../../src/helpers/voiceClips.js");
 const { PeopleService } = require("../../src/helpers/peopleService.js");
-const { lineKey } = require("../../src/helpers/peopleDirectory.js");
+const { isHeard, lineKey } = require("../../src/helpers/peopleDirectory.js");
 const { reviewScore, toFloat32 } = require("../../src/helpers/voiceMatcher.js");
 const { createSpeakerSqlite } = require("./harness/sqliteAdapter.js");
 
@@ -809,4 +809,140 @@ test("undo can't bring back a dropped clip whose file is gone", { skip }, async 
   assert.deepEqual(service.undoAnswer(result.undoId), { success: false, error: "cannot_undo" });
   assert.deepEqual(snapshot(fixture), after);
   assert.equal(database.voice.getClip(tomasClip.id), null);
+});
+
+async function setupGroup(t) {
+  const fixture = await setup(t);
+  addClip(fixture.database, fixture.tomasId, mix(1));
+  const ingvarId = addProfile(fixture.raw, "Ingvar", "ingvar@example.com", mix(0, 1));
+  addClip(fixture.database, ingvarId, mix(0, 1));
+  const entry = (timestamp, endTimestamp, text) => ({
+    source: "system",
+    timestamp,
+    endTimestamp,
+    speaker: "speaker_0",
+    text,
+    recordingId: fixture.recordingId,
+  });
+  const groupLines = Array.from({ length: 10 }, (_, index) => {
+    const timestamp = Math.round((0.2 + index * 1.6) * 10) / 10;
+    return entry(timestamp, timestamp + 1.4, `Line ${index + 1} is about the quarterly plan`);
+  });
+  fixture.raw
+    .prepare("UPDATE notes SET transcript = ? WHERE id = 1")
+    .run(JSON.stringify([...groupLines, entry(16.2, 17.8, "Then we can decide on Friday")]));
+  for (const line of groupLines) addVoiceprint(fixture, line.timestamp, mix(0.1, 1));
+  addVoiceprint(fixture, 16.2, mix(1, 0.1));
+  return {
+    ...fixture,
+    ingvarId,
+    ingvarKey: `p:${ingvarId}`,
+    groupTimes: groupLines.map((line) => line.timestamp),
+  };
+}
+
+async function answerYes(service, key, timestamps) {
+  for (const timestamp of timestamps) {
+    const card = cardAt(service.get(key), timestamp);
+    assert.equal(card?.tier, 1);
+    await service.answer({ key, suggestion: card, answer: "yes" });
+  }
+}
+
+const bucketFor = (group, profileId) =>
+  group.buckets.find((bucket) => bucket.voice?.profileId === profileId);
+
+test("moveLines is refused before canMove", { skip }, async (t) => {
+  const fixture = await setupGroup(t);
+  const { service, ingvarId, ingvarKey, tomasId, groupTimes, transcriptOf, voiceClips } = fixture;
+  assert.deepEqual(service.get(ingvarKey).groupMismatches, [
+    { noteId: 1, noteTitle: "Weekly", namedName: "Tomas", count: 10 },
+  ]);
+  await answerYes(service, ingvarKey, groupTimes.slice(0, 2));
+  const early = bucketFor(service.groupVoices(1, "Tomas"), ingvarId);
+  assert.deepEqual([early.yes, early.no, early.canMove, early.lineKeys.length], [2, 0, false, 8]);
+  const to = { profileId: ingvarId, name: "Ingvar" };
+  await voiceClips.whenIdle();
+  const beforeYes = snapshot(fixture);
+  assert.throws(() => service.moveLines({ noteId: 1, lineKeys: early.lineKeys, to }), {
+    code: "move_not_allowed",
+  });
+  assert.deepEqual(snapshot(fixture), beforeYes);
+
+  await answerYes(service, ingvarKey, groupTimes.slice(2, 3));
+  await voiceClips.whenIdle();
+  const ready = bucketFor(service.groupVoices(1, "Tomas"), ingvarId);
+  assert.equal(ready.canMove, true);
+  const tomasLine = lineKey(transcriptOf().find((entry) => entry.timestamp === 16.2));
+  const before = snapshot(fixture);
+  assert.throws(
+    () => service.moveLines({ noteId: 1, lineKeys: [...ready.lineKeys, tomasLine], to }),
+    { code: "move_not_allowed" }
+  );
+  assert.throws(
+    () =>
+      service.moveLines({
+        noteId: 1,
+        lineKeys: ready.lineKeys,
+        to: { profileId: tomasId, name: "Tomas" },
+      }),
+    { code: "move_not_allowed" }
+  );
+  assert.throws(
+    () => service.moveLines({ noteId: 1, lineKeys: [...ready.lineKeys, "system|99|gone"], to }),
+    { code: "line_not_found" }
+  );
+  assert.deepEqual(snapshot(fixture), before);
+
+  fixture.setRecording(1);
+  assert.throws(() => service.groupVoices(1, "Tomas"), { code: "recording" });
+  assert.throws(() => service.moveLines({ noteId: 1, lineKeys: ready.lineKeys, to }), {
+    code: "recording",
+  });
+  assert.deepEqual(service.lineHints(1), []);
+});
+
+test("moveLines names the lines but leaves them unheard and cuts no clips", { skip }, async (t) => {
+  const fixture = await setupGroup(t);
+  const { service, database, ingvarId, ingvarKey, groupTimes, transcriptOf, voiceClips } = fixture;
+  await answerYes(service, ingvarKey, groupTimes.slice(0, 3));
+  await voiceClips.whenIdle();
+  const bucket = bucketFor(service.groupVoices(1, "Tomas"), ingvarId);
+  assert.equal(bucket.lineKeys.length, 7);
+  assert.deepEqual(
+    service.lineHints(1).map((hint) => [hint.lineKey, hint.name, hint.profileId]),
+    bucket.lineKeys.map((key) => [key, "Ingvar", ingvarId])
+  );
+  const before = snapshot(fixture);
+  fixture.changed.length = 0;
+
+  const result = service.moveLines({
+    noteId: 1,
+    lineKeys: bucket.lineKeys,
+    to: { profileId: ingvarId, name: "Ingvar" },
+  });
+  assert.deepEqual(result, { success: true, moved: 7 });
+  await voiceClips.whenIdle();
+
+  const after = snapshot(fixture);
+  assert.deepEqual(after.clips, before.clips);
+  assert.deepEqual(after.reviews, before.reviews);
+  assert.deepEqual(after.rejections, before.rejections);
+  assert.deepEqual(fixture.changed, [1]);
+  const reviewed = database.voice.reviewedLineKeys(1);
+  const moved = transcriptOf().filter((entry) => bucket.lineKeys.includes(lineKey(entry)));
+  assert.equal(moved.length, 7);
+  for (const entry of moved) {
+    assert.equal(entry.speakerName, "Ingvar");
+    assert.equal(entry.speakerLocked, true);
+    assert.equal(entry.speakerReviewed, undefined);
+    assert.equal(isHeard(entry, { reviewed, hasLineClip: () => false }), false);
+  }
+
+  const ingvarGroup = service.groupVoices(1, "Ingvar");
+  assert.deepEqual([ingvarGroup.total, ingvarGroup.heard], [10, 3]);
+  assert.deepEqual(bucketFor(ingvarGroup, ingvarId).lineKeys, bucket.lineKeys);
+  assert.equal(service.groupVoices(1, "Tomas").total, 1);
+  assert.deepEqual(service.lineHints(1), []);
+  assert.deepEqual(service.get(ingvarKey).groupMismatches, []);
 });

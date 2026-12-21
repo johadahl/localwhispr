@@ -596,6 +596,7 @@ module.exports = {
   MOVE_AFTER_YES,
   isFillerOnly,
   isUseful,
+  namedOf,
   queueFor,
   scoreLines,
 };

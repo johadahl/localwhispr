@@ -43,6 +43,7 @@ export interface VoiceClipItem {
   source: "mic" | "system" | null;
   durationMs: number | null;
   createdAt: string;
+  verified: boolean;
 }
 
 export interface VoiceLine {
@@ -54,28 +55,133 @@ export interface VoiceLine {
   recordingId?: string | null;
 }
 
-export interface VoiceSuggestion {
+export interface VoicePick {
+  key: string;
+  profileId: number | null;
+  name: string;
+}
+
+export interface VoiceGuess extends VoicePick {
+  score: number;
+}
+
+export interface QueueNamed {
+  name: string;
+  profileId: number | null;
+}
+
+export interface QueueAlternative {
+  name: string;
+  profileId: number | null;
+  email: string | null;
+  isSelf: boolean;
+}
+
+export interface QueueContextLine {
+  name: string | null;
+  text: string;
+}
+
+export interface QueueCardLine {
+  source: "mic" | "system";
+  timestamp: number;
+  text: string;
+  speaker: string | null;
+  recordingId: string;
+}
+
+interface QueueCardBase {
   id: string;
-  kind: "line" | "speaker";
-  noteId: number;
-  noteTitle: string;
+  noteTitle: string | null;
   noteDate: number | null;
   recordingId: string;
-  line: VoiceLine;
-  lineKey: string;
-  speakerId: string | null;
-  lineCount?: number;
   durationMs: number;
-  certainty: number | null;
+  named: QueueNamed | null;
+  groupKey: string;
+  context: { before: QueueContextLine | null; after: QueueContextLine | null };
   certaintyLabel: "strong" | "unsure";
   appProfileId: number | null;
   appLabel: string | null;
+  alternative: QueueAlternative | null;
+  useful: boolean;
+}
+
+export interface LineQueueCard extends QueueCardBase {
+  kind: "line";
+  tier: 1 | 2 | 3;
+  noteId: number;
+  noteTitle: string;
+  line: QueueCardLine;
+  lineKey: string;
+  speakerId: string | null;
+  certainty: number;
+  voiceGuess: VoiceGuess;
+}
+
+export interface SampleQueueCard extends QueueCardBase {
+  kind: "sample";
+  tier: 0;
+  noteId: number;
+  noteTitle: string;
+  line: QueueCardLine;
+  lineKey: string;
+  speakerId: string | null;
+  lineCount: number;
+  certainty: null;
+  voiceGuess: null;
+}
+
+export interface ClipQueueCard extends QueueCardBase {
+  kind: "clip";
+  tier: "unverified";
+  clipId: number;
+  noteId: number | null;
+  line: Omit<QueueCardLine, "timestamp"> & { timestamp: number | null };
+  lineKey: string | null;
+  speakerId: string | null;
+  certainty: number | null;
+  voiceGuess: null;
+}
+
+export type QueueCard = LineQueueCard | SampleQueueCard | ClipQueueCard;
+
+export type VoiceSuggestion = QueueCard;
+
+export interface GroupMismatch {
+  noteId: number;
+  noteTitle: string;
+  namedName: string;
+  count: number;
+}
+
+export interface GroupVoicesBucket {
+  voice: VoicePick | null;
+  lineKeys: string[];
+  samples: string[];
+  yes: number;
+  no: number;
+  canMove: boolean;
+}
+
+export interface GroupVoices {
+  noteId: number;
+  named: QueueNamed;
+  total: number;
+  heard: number;
+  buckets: GroupVoicesBucket[];
+}
+
+export interface LineHint {
+  lineKey: string;
+  name: string;
+  profileId: number | null;
 }
 
 export interface PersonDetail extends PersonSummary {
   meetings: PersonMeeting[];
   clips: VoiceClipItem[];
-  suggestions: VoiceSuggestion[];
+  suggestions: QueueCard[];
+  groupMismatches: GroupMismatch[];
 }
 
 export interface VoicePersonAnswer {
@@ -86,6 +192,21 @@ export interface VoicePersonAnswer {
 }
 
 export type VoiceSuggestionAnswer = "yes" | "not" | VoicePersonAnswer;
+
+export interface AnswerResult {
+  success: boolean;
+  error?: string;
+  profileId?: number | null;
+  clipIds?: number[];
+  undoId?: string;
+  openGroup?: { noteId: number; speakerId: string };
+}
+
+export interface MoveLinesRequest {
+  noteId: number;
+  lineKeys: string[];
+  to: VoicePersonAnswer;
+}
 
 export interface VoiceConfirmPerson {
   profileId?: number | null;

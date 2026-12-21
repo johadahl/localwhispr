@@ -145,14 +145,14 @@ function SuggestionRow({
   };
 
   const speakerLabel =
-    suggestion.kind === "speaker" && suggestion.speakerId
+    suggestion.kind === "sample" && suggestion.speakerId
       ? t("notes.speaker.label", { n: getSpeakerNumber(suggestion.speakerId) })
       : null;
   const meta = [
     suggestion.noteTitle || t("people.untitledMeeting"),
     formatDay(suggestion.noteDate, i18n.language),
-    suggestion.kind === "speaker"
-      ? t("people.suggestions.speakerLines", { count: suggestion.lineCount ?? 1 })
+    suggestion.kind === "sample"
+      ? t("people.suggestions.speakerLines", { count: suggestion.lineCount })
       : formatClock(suggestion.durationMs),
   ].filter(Boolean);
 
