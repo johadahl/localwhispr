@@ -132,7 +132,7 @@ function buildGroup({ note, lines }, namedName, ctx) {
           samples: [...open]
             .sort(bySample)
             .slice(0, SAMPLE_COUNT)
-            .map((line) => line.key),
+            .map((line) => ({ lineKey: line.key, recordingId: line.entry.manifest.id })),
           yes,
           no,
           canMove: voice != null && !isPerson(named, voice) && yes >= MOVE_AFTER_YES && no === 0,
@@ -173,6 +173,8 @@ function groupMismatches(person, ctx = {}) {
           namedName: group.named.name,
           soundsLike: { name: bucket.voice.name, profileId: bucket.voice.profileId },
           count: bucket.lineKeys.length,
+          canMove: bucket.canMove,
+          moveCount: bucket.lineKeys.length,
         });
       }
     }

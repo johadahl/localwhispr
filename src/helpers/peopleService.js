@@ -102,6 +102,7 @@ const emptyRecord = (noteId, key = null) => ({
   rejectionIds: [],
   clipChange: null,
   removedClip: null,
+  movedSegments: [],
 });
 
 class PeopleService {
@@ -278,9 +279,36 @@ class PeopleService {
       throw personError("bad_request");
     }
     if (this.isNoteRecording(noteId)) throw personError("recording");
-    const group = groupVoices(noteId, namedName, this._context().queue);
+    const ctx = this._context();
+    const group = groupVoices(noteId, namedName, ctx.queue);
     if (!group) throw personError("note_not_found");
-    return group;
+    return {
+      ...group,
+      buckets: group.buckets.map((bucket) => {
+        const person = this._reviewPerson(ctx, bucket.voice ?? group.named);
+        const keys = new Set(bucket.lineKeys);
+        return {
+          ...bucket,
+          reviewKey: person?.key ?? null,
+          reviewable: person
+            ? this._queue(ctx, person).filter((card) => keys.has(card.lineKey)).length
+            : 0,
+        };
+      }),
+    };
+  }
+
+  _reviewPerson(ctx, who) {
+    if (who.key) {
+      const byKey = ctx.people.find((person) => person.key === who.key);
+      if (byKey) return byKey;
+    }
+    if (who.profileId != null) {
+      const byProfile = ctx.people.find((person) => person.profileId === who.profileId);
+      if (byProfile) return byProfile;
+    }
+    if (sameName(who.name, YOU)) return ctx.people.find((person) => person.isSelf) ?? null;
+    return ctx.people.find((person) => sameName(person.name, who.name)) ?? null;
   }
 
   lineHints(noteId) {
@@ -321,8 +349,12 @@ class PeopleService {
     const next = [...segments];
     for (const index of indexes) next[index] = lockToName(segments[index], name);
     this._writeTranscript(noteId, next);
-    this._touch();
-    return { success: true, moved: indexes.length };
+    const record = emptyRecord(noteId);
+    record.movedSegments = indexes.map((index) => ({
+      lineKey: lineKey(segments[index]),
+      previousSegment: segments[index],
+    }));
+    return { success: true, moved: indexes.length, undoId: this._remember(record) };
   }
 
   _isVoice(voice, to) {
@@ -584,13 +616,15 @@ class PeopleService {
     );
   }
 
-  _restoreSegment(record) {
-    const { segments } = this._readTranscript(record.noteId);
-    const at = segments.findIndex((entry) => lineKey(entry) === record.lineKey);
-    if (at < 0) throw personError("line_not_found");
+  _restoreSegments(noteId, entries) {
+    const { segments } = this._readTranscript(noteId);
     const next = [...segments];
-    next[at] = record.previousSegment;
-    this._writeTranscript(record.noteId, next);
+    for (const entry of entries) {
+      const at = segments.findIndex((segment) => lineKey(segment) === entry.lineKey);
+      if (at < 0) throw personError("line_not_found");
+      next[at] = entry.previousSegment;
+    }
+    this._writeTranscript(noteId, next);
   }
 
   _revertClipChange({ clipId, previousProfileId, previousVerified }) {
@@ -618,9 +652,12 @@ class PeopleService {
       this._discard(record);
       return { success: false, error: "cannot_undo" };
     }
-    if (record.previousSegment) {
+    const restoring = record.previousSegment
+      ? [{ lineKey: record.lineKey, previousSegment: record.previousSegment }]
+      : record.movedSegments;
+    if (restoring.length > 0) {
       try {
-        this._restoreSegment(record);
+        this._restoreSegments(record.noteId, restoring);
       } catch (error) {
         this._discard(record);
         this._touch();

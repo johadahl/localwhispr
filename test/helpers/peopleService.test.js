@@ -906,12 +906,22 @@ test("moveLines is refused before canMove", { skip }, async (t) => {
     namedName: "Tomas",
     soundsLike: { name: "Ingvar", profileId: ingvarId },
     count: 10,
+    canMove: false,
+    moveCount: 10,
   };
   assert.deepEqual(service.get(ingvarKey).groupMismatches, [mismatch]);
   assert.deepEqual(service.get(`p:${tomasId}`).groupMismatches, [mismatch]);
+  const inQueue = (bucket) =>
+    service.get(ingvarKey).suggestions.filter((card) => bucket.lineKeys.includes(card.lineKey))
+      .length;
+  const fresh = bucketFor(service.groupVoices(1, "Tomas"), ingvarId);
+  assert.equal(fresh.reviewKey, ingvarKey);
+  assert.equal(fresh.reviewable, inQueue(fresh));
+  assert.ok(fresh.reviewable > 0 && fresh.reviewable < fresh.lineKeys.length);
   await answerYes(service, ingvarKey, groupTimes.slice(0, 2));
   const early = bucketFor(service.groupVoices(1, "Tomas"), ingvarId);
   assert.deepEqual([early.yes, early.no, early.canMove, early.lineKeys.length], [2, 0, false, 8]);
+  assert.deepEqual([early.reviewKey, early.reviewable], [ingvarKey, inQueue(early)]);
   const to = { profileId: ingvarId, name: "Ingvar" };
   await voiceClips.whenIdle();
   const beforeYes = snapshot(fixture);
@@ -982,6 +992,7 @@ test("moveLines names the lines but leaves them unheard and cuts no clips", { sk
     bucket.lineKeys.map((key) => [key, "Ingvar", ingvarId])
   );
   const before = snapshot(fixture);
+  const totalBefore = service.groupVoices(1, "Tomas").total;
   fixture.changed.length = 0;
 
   const result = service.moveLines({
@@ -989,7 +1000,8 @@ test("moveLines names the lines but leaves them unheard and cuts no clips", { sk
     lineKeys: bucket.lineKeys,
     to: { profileId: ingvarId, name: "Ingvar" },
   });
-  assert.deepEqual(result, { success: true, moved: 7 });
+  assert.equal(typeof result.undoId, "string");
+  assert.deepEqual({ ...result, undoId: null }, { success: true, moved: 7, undoId: null });
   await voiceClips.whenIdle();
 
   const after = snapshot(fixture);
@@ -1014,4 +1026,39 @@ test("moveLines names the lines but leaves them unheard and cuts no clips", { sk
   assert.deepEqual(service.lineHints(1), []);
   assert.deepEqual(service.get(ingvarKey).groupMismatches, []);
   assert.deepEqual(service.get(`p:${fixture.tomasId}`).groupMismatches, []);
+
+  fixture.changed.length = 0;
+  assert.deepEqual(service.undoAnswer(result.undoId), { success: true });
+  assert.deepEqual(fixture.changed, [1]);
+  const restored = transcriptOf().filter((entry) => bucket.lineKeys.includes(lineKey(entry)));
+  assert.deepEqual(
+    restored,
+    before.transcript.filter((entry) => bucket.lineKeys.includes(lineKey(entry)))
+  );
+  assert.equal(service.groupVoices(1, "Tomas").total, totalBefore);
+  assert.deepEqual(bucketFor(service.groupVoices(1, "Tomas"), ingvarId).lineKeys, bucket.lineKeys);
+  assert.deepEqual(service.undoAnswer(result.undoId), { success: false, error: "undo_not_found" });
 });
+
+test(
+  "a not-sure bucket is reviewed as the named person, counting only lines in their queue",
+  { skip },
+  async (t) => {
+    const fixture = await setupGroup(t);
+    const { service, tomasId, groupTimes } = fixture;
+    for (const timestamp of groupTimes.slice(0, 4)) addVoiceprint(fixture, timestamp, mix(1, 1));
+    const group = service.groupVoices(1, "Tomas");
+    const unsure = group.buckets.find((bucket) => bucket.voice == null);
+    assert.ok(unsure);
+    const inQueue = service
+      .get(`p:${tomasId}`)
+      .suggestions.filter((card) => unsure.lineKeys.includes(card.lineKey)).length;
+    assert.deepEqual([unsure.reviewKey, unsure.reviewable], [`p:${tomasId}`, inQueue]);
+    assert.ok(unsure.samples.length > 0);
+    for (const sample of unsure.samples) {
+      assert.deepEqual(Object.keys(sample).sort(), ["lineKey", "recordingId"]);
+      assert.equal(sample.recordingId, fixture.recordingId);
+      assert.ok(unsure.lineKeys.includes(sample.lineKey));
+    }
+  }
+);

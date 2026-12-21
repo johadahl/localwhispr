@@ -799,17 +799,16 @@ test("groupVoices splits Charlotta's group into Charlotta, Ingvar and Not sure",
     profileId: 1,
     name: "Charlotta",
   });
-  assert.deepEqual(bucketOf(group, "Charlotta").samples, [
-    keyOf(BASE_LINES[0]),
-    keyOf(BASE_LINES[3]),
-  ]);
+  const samplesOf = (entries) =>
+    entries.map((entry) => ({ lineKey: keyOf(entry), recordingId: REC }));
+  assert.deepEqual(bucketOf(group, "Charlotta").samples, samplesOf([BASE_LINES[0], BASE_LINES[3]]));
   assert.deepEqual(
     bucketOf(group, "Ingvar").lineKeys,
     mismatches.map((entry) => keyOf(entry))
   );
-  assert.deepEqual(bucketOf(group, "Ingvar").samples, [keyOf(mismatches[0]), keyOf(mismatches[1])]);
+  assert.deepEqual(bucketOf(group, "Ingvar").samples, samplesOf(mismatches.slice(0, 2)));
   assert.deepEqual(notSure(group).lineKeys, [keyOf(unsure), keyOf(short)]);
-  assert.deepEqual(notSure(group).samples, [keyOf(unsure), keyOf(short)]);
+  assert.deepEqual(notSure(group).samples, samplesOf([unsure, short]));
   assert.ok(group.buckets.every((bucket) => !bucket.canMove));
   assert.equal(groupVoices(NOTE_ID, "Nobody", ctx).total, 0);
   assert.equal(groupVoices(999, "Charlotta", ctx), null);
@@ -932,6 +931,8 @@ test("groupMismatches reports 10 or more lines only", () => {
       namedName: "Charlotta",
       soundsLike: { name: "Ingvar", profileId: 3 },
       count: GROUP_MIN_LINES,
+      canMove: false,
+      moveCount: GROUP_MIN_LINES,
     },
   ]);
   assert.deepEqual(groupMismatches({ ...PEOPLE.filip, isSelf: false }, ten), []);
@@ -948,6 +949,22 @@ test("groupMismatches reports 10 or more lines only", () => {
   assert.deepEqual(groupMismatches(INGVAR_PERSON, recording), []);
 });
 
+test("groupMismatches offers the move once 3 lines were confirmed and none refused", () => {
+  const all = Array.from({ length: GROUP_MIN_LINES + 4 }, (_, index) =>
+    mismatchLine(200 + index * 10)
+  );
+  const yes = (count) => all.slice(0, count).map((entry) => [entry, 3]);
+  const offer = (reviews) =>
+    groupMismatches(INGVAR_PERSON, build(all, withReviews(reviews)).ctx).map((entry) => [
+      entry.canMove,
+      entry.moveCount,
+    ]);
+  assert.deepEqual(offer([]), [[false, GROUP_MIN_LINES + 4]]);
+  assert.deepEqual(offer(yes(2)), [[false, GROUP_MIN_LINES + 2]]);
+  assert.deepEqual(offer(yes(3)), [[true, GROUP_MIN_LINES + 1]]);
+  assert.deepEqual(offer([...yes(3), [all[3], 1]]), [[false, GROUP_MIN_LINES]]);
+});
+
 test("groupMismatches shows the same entry on the named person's page and the voice's", () => {
   const lines = Array.from({ length: GROUP_MIN_LINES }, (_, index) =>
     mismatchLine(200 + index * 10)
@@ -959,6 +976,8 @@ test("groupMismatches shows the same entry on the named person's page and the vo
     namedName: "Charlotta",
     soundsLike: { name: "Ingvar", profileId: 3 },
     count: GROUP_MIN_LINES,
+    canMove: false,
+    moveCount: GROUP_MIN_LINES,
   };
   const charlottaPage = groupMismatches({ ...PEOPLE.charlotta, isSelf: false }, ctx);
   assert.equal(charlottaPage[0].soundsLike.name, "Ingvar");
