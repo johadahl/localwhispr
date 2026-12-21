@@ -4927,7 +4927,7 @@
       "startSelf": "Bestätige unten deine Zeilen oder markiere sie in einem Transkript als deine, damit die App deine Stimme lernt.",
       "clipsLabel": "bestätigte Clips",
       "reviewValue": "{{right}} von {{total}}",
-      "reviewLabel_one": "Zeilen richtig bei deiner letzten Prüfung",
+      "reviewLabel_one": "Zeilen richtig in {{count}} Prüfung",
       "reviewLabel_other": "Zeilen richtig bei deinen letzten {{count}} Prüfungen",
       "noReviews": "noch keine Prüfungen"
     },

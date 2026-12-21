@@ -4927,7 +4927,7 @@
       "startSelf": "Confirm your lines below, or mark them as yours in a transcript, to start learning your voice.",
       "clipsLabel": "verified clips",
       "reviewValue": "{{right}} of {{total}}",
-      "reviewLabel_one": "lines right in your last review",
+      "reviewLabel_one": "lines right in {{count}} review",
       "reviewLabel_other": "lines right in your last {{count}} reviews",
       "noReviews": "no reviews yet"
     },

@@ -4942,7 +4942,7 @@
       "startSelf": "Conferma le tue righe qui sotto, o segnale come tue in una trascrizione, per iniziare a imparare la tua voce.",
       "clipsLabel": "clip verificate",
       "reviewValue": "{{right}} su {{total}}",
-      "reviewLabel_one": "righe corrette nella tua ultima revisione",
+      "reviewLabel_one": "righe corrette in {{count}} revisione",
       "reviewLabel_many": "righe corrette nelle tue ultime {{count}} revisioni",
       "reviewLabel_other": "righe corrette nelle tue ultime {{count}} revisioni",
       "noReviews": "ancora nessuna revisione"

@@ -4942,7 +4942,7 @@
       "startSelf": "Confirme suas linhas abaixo, ou marque-as como suas em uma transcrição, para começar a aprender sua voz.",
       "clipsLabel": "clipes verificados",
       "reviewValue": "{{right}} de {{total}}",
-      "reviewLabel_one": "linhas certas na sua última revisão",
+      "reviewLabel_one": "linhas certas em {{count}} revisão",
       "reviewLabel_many": "linhas certas nas suas últimas {{count}} revisões",
       "reviewLabel_other": "linhas certas nas suas últimas {{count}} revisões",
       "noReviews": "ainda sem revisões"
