@@ -4939,6 +4939,57 @@
       "someoneElse": "其他人",
       "notPerson": "不是 {{name}}",
       "notMe": "不是我"
+    },
+    "training": {
+      "train": "训练 {{name}} 的声音",
+      "trainSelf": "训练你的声音",
+      "title": "正在训练 {{name}} 的声音",
+      "titleSelf": "正在训练你的声音",
+      "subtitle": "每次回答都会更新声音，并挑选下一个片段。",
+      "count": "已回答 {{answered}} · 剩余 {{left}}",
+      "skip": "跳过",
+      "notSure": "不是 {{name}} · 不确定是谁",
+      "notSureSelf": "不是我 · 不确定是谁",
+      "progress": {
+        "right": "复核正确的语句",
+        "meetings": "含片段的会议",
+        "value": "{{value}} / {{target}}",
+        "needsMeetings_one": "还需要另外 {{count}} 场会议的片段",
+        "needsMeetings_other": "还需要另外 {{count}} 场会议的片段"
+      },
+      "delta": {
+        "clips": "声音：片段 {{from}} → {{to}}",
+        "newLines_one": "{{count}} 条新语句现在听起来像 {{name}}",
+        "newLines_other": "{{count}} 条新语句现在听起来像 {{name}}",
+        "undone": "已撤销上一个回答"
+      },
+      "why": {
+        "unverified": "未经核对就保存为 {{name}}",
+        "sample": "来自 {{name}} 受邀会议的一个声音",
+        "mismatch": "标为 {{other}}，听起来像 {{name}}",
+        "close": "可能是 {{name}} 或 {{other}}",
+        "maybe": "可能是 {{name}}",
+        "check": "标为 {{name}}，不确定"
+      },
+      "keys": {
+        "replay": "重新播放",
+        "undo": "撤销上一个回答",
+        "close": "关闭"
+      },
+      "errors": {
+        "undo": "无法撤销该回答。"
+      },
+      "done": {
+        "title": "{{name}} 目前没有更多值得复核的内容",
+        "titleSelf": "你的声音目前没有更多值得复核的内容",
+        "answered_one": "本次已回答 {{count}} 条",
+        "answered_other": "本次已回答 {{count}} 条",
+        "clips_one": "{{count}} 个片段",
+        "clips_other": "{{count}} 个片段",
+        "hint": "短句和语气词不会列出。与 {{name}} 的新会议会带来更多。",
+        "hintSelf": "短句和语气词不会列出。新的会议会带来更多。",
+        "close": "完成"
+      }
     }
   }
 }

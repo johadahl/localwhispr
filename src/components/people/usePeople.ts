@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PersonDetail, PersonSummary } from "../../types/people";
+import type {
+  AnswerResult,
+  PeopleResult,
+  PersonDetail,
+  PersonSummary,
+  QueueCard,
+  VoiceSuggestionAnswer,
+} from "../../types/people";
 
 export interface PeopleGroups {
   self: PersonSummary | null;
@@ -47,6 +54,8 @@ export function usePeople() {
   const [detail, setDetail] = useState<PersonDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const selectedRef = useRef<PersonSummary | null>(null);
+  const detailRef = useRef<PersonDetail | null>(null);
+  detailRef.current = detail;
   const loadIdRef = useRef(0);
 
   const loadDetail = useCallback(async (key: string | null) => {
@@ -103,6 +112,30 @@ export function usePeople() {
     selectedRef.current = { ...selectedRef.current, profileId };
   }, []);
 
+  const answer = useCallback(
+    async (card: QueueCard, value: VoiceSuggestionAnswer): Promise<AnswerResult> => {
+      const key = detailRef.current?.key;
+      if (!key) return { success: false, error: "person_not_found" };
+      const result = (await window.electronAPI?.peopleAnswerSuggestion?.({
+        key,
+        suggestion: card,
+        answer: value,
+      })) ?? { success: false, error: "unavailable" };
+      if (result.success && value === "yes") followPerson(result.profileId);
+      return result;
+    },
+    [followPerson]
+  );
+
+  const undo = useCallback(
+    async (undoId: string): Promise<PeopleResult> =>
+      (await window.electronAPI?.peopleUndoAnswer?.(undoId)) ?? {
+        success: false,
+        error: "unavailable",
+      },
+    []
+  );
+
   return {
     people,
     loading,
@@ -112,5 +145,7 @@ export function usePeople() {
     select,
     refresh,
     followPerson,
+    answer,
+    undo,
   };
 }

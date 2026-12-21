@@ -4939,6 +4939,57 @@
       "someoneElse": "Someone else",
       "notPerson": "Not {{name}}",
       "notMe": "Not me"
+    },
+    "training": {
+      "train": "Train {{name}}'s voice",
+      "trainSelf": "Train your voice",
+      "title": "Training {{name}}'s voice",
+      "titleSelf": "Training your voice",
+      "subtitle": "Every answer updates the voice and picks the next clip.",
+      "count": "{{answered}} answered · {{left}} left",
+      "skip": "Skip",
+      "notSure": "Not {{name}} · not sure who",
+      "notSureSelf": "Not me · not sure who",
+      "progress": {
+        "right": "Reviewed lines right",
+        "meetings": "Meetings with clips",
+        "value": "{{value}} of {{target}}",
+        "needsMeetings_one": "Needs clips from {{count}} more meeting",
+        "needsMeetings_other": "Needs clips from {{count}} more meetings"
+      },
+      "delta": {
+        "clips": "Voice: {{from}} → {{to}} clips",
+        "newLines_one": "{{count}} new line now sounds like {{name}}",
+        "newLines_other": "{{count}} new lines now sound like {{name}}",
+        "undone": "Undid the last answer"
+      },
+      "why": {
+        "unverified": "Saved for {{name}} without a check",
+        "sample": "A voice from a meeting {{name}} was invited to",
+        "mismatch": "Named {{other}}, sounds like {{name}}",
+        "close": "Could be {{name}} or {{other}}",
+        "maybe": "Might be {{name}}",
+        "check": "Named {{name}}, not sure"
+      },
+      "keys": {
+        "replay": "play again",
+        "undo": "undo last answer",
+        "close": "close"
+      },
+      "errors": {
+        "undo": "Couldn't undo that answer."
+      },
+      "done": {
+        "title": "Nothing more worth reviewing for {{name}} right now",
+        "titleSelf": "Nothing more worth reviewing for you right now",
+        "answered_one": "{{count}} answered this session",
+        "answered_other": "{{count}} answered this session",
+        "clips_one": "{{count}} clip",
+        "clips_other": "{{count}} clips",
+        "hint": "Short lines and fillers are left out. New meetings with {{name}} will bring more.",
+        "hintSelf": "Short lines and fillers are left out. New meetings will bring more.",
+        "close": "Done"
+      }
     }
   }
 }

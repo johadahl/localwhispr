@@ -5,10 +5,9 @@ import { cn } from "../lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { SpeakerPicker } from "../notes/MeetingSpeakerControls";
 import { VoicePlayer } from "./VoicePlayer";
-import { formatDay } from "./peopleFormat";
+import { formatDay, pickedPerson, speakerPickerChoices } from "./peopleFormat";
 import { formatClock, lineAudioSource } from "../../hooks/useLineAudio";
 import { getSpeakerNumber } from "../../utils/speakerRoster";
-import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
 import type {
   PersonDetail,
   PersonSummary,
@@ -110,29 +109,11 @@ function SuggestionRow({
     [suggestion.noteId, suggestion.line]
   );
 
-  const others = people.filter((entry) => entry.key !== person.key && !entry.isSelf);
-  const speakerProfiles = others
-    .filter((entry) => entry.profileId != null)
-    .map((entry) => ({
-      id: entry.profileId as number,
-      display_name: entry.name,
-      email: entry.email,
-    }));
-  const participants = others
-    .filter((entry) => entry.profileId == null && entry.email)
-    .map((entry) => ({ email: entry.email as string, displayName: entry.name }));
-  const selfPerson = people.find((entry) => entry.isSelf);
-  const pickerProfiles =
-    !person.isSelf && selfPerson
-      ? [
-          ...speakerProfiles,
-          {
-            id: selfPerson.profileId ?? undefined,
-            display_name: youLabel,
-            email: selfPerson.email,
-          },
-        ]
-      : speakerProfiles;
+  const { speakerProfiles: pickerProfiles, participants } = speakerPickerChoices(
+    person,
+    people,
+    youLabel
+  );
 
   const answer = async (value: VoiceSuggestionAnswer) => {
     setBusy(true);
@@ -227,11 +208,7 @@ function SuggestionRow({
               participants={participants}
               self={person.isSelf ? "exclude" : "offer"}
               onSelectName={(name, email, profileId) =>
-                void answer(
-                  isYouSpeakerName(name, youLabel)
-                    ? { isSelf: true }
-                    : { name, email: email ?? null, profileId: profileId ?? null }
-                )
+                void answer(pickedPerson(name, email, profileId, youLabel))
               }
               t={t}
             />

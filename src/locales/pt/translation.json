@@ -4956,6 +4956,57 @@
       "someoneElse": "Outra pessoa",
       "notPerson": "Não é {{name}}",
       "notMe": "Não sou eu"
+    },
+    "training": {
+      "train": "Treinar a voz de {{name}}",
+      "trainSelf": "Treinar sua voz",
+      "title": "Treinando a voz de {{name}}",
+      "titleSelf": "Treinando sua voz",
+      "subtitle": "Cada resposta atualiza a voz e escolhe o próximo clipe.",
+      "count": "{{answered}} respondidas · {{left}} restantes",
+      "skip": "Pular",
+      "notSure": "Não é {{name}} · não sei quem",
+      "notSureSelf": "Não sou eu · não sei quem",
+      "progress": {
+        "right": "Linhas revisadas certas",
+        "meetings": "Reuniões com clipes",
+        "value": "{{value}} de {{target}}",
+        "needsMeetings_one": "Precisa de clipes de mais {{count}} reunião",
+        "needsMeetings_other": "Precisa de clipes de mais {{count}} reuniões"
+      },
+      "delta": {
+        "clips": "Voz: {{from}} → {{to}} clipes",
+        "newLines_one": "{{count}} linha nova agora soa como {{name}}",
+        "newLines_other": "{{count}} linhas novas agora soam como {{name}}",
+        "undone": "A última resposta foi desfeita"
+      },
+      "why": {
+        "unverified": "Salvo para {{name}} sem verificação",
+        "sample": "Uma voz de uma reunião para a qual {{name}} foi convidado",
+        "mismatch": "Com o nome {{other}}, soa como {{name}}",
+        "close": "Pode ser {{name}} ou {{other}}",
+        "maybe": "Pode ser {{name}}",
+        "check": "Com o nome {{name}}, sem certeza"
+      },
+      "keys": {
+        "replay": "ouvir de novo",
+        "undo": "desfazer a última resposta",
+        "close": "fechar"
+      },
+      "errors": {
+        "undo": "Não foi possível desfazer essa resposta."
+      },
+      "done": {
+        "title": "Nada mais que valha revisar de {{name}} por enquanto",
+        "titleSelf": "Nada mais que valha revisar da sua voz por enquanto",
+        "answered_one": "{{count}} respondida nesta sessão",
+        "answered_other": "{{count}} respondidas nesta sessão",
+        "clips_one": "{{count}} clipe",
+        "clips_other": "{{count}} clipes",
+        "hint": "Linhas curtas e palavras de preenchimento ficam de fora. Novas reuniões com {{name}} trarão mais.",
+        "hintSelf": "Linhas curtas e palavras de preenchimento ficam de fora. Novas reuniões trarão mais.",
+        "close": "Concluído"
+      }
     }
   }
 }

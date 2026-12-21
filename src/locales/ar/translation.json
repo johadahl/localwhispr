@@ -5131,6 +5131,73 @@
       "someoneElse": "شخص آخر",
       "notPerson": "ليس {{name}}",
       "notMe": "ليس أنا"
+    },
+    "training": {
+      "train": "تدريب صوت {{name}}",
+      "trainSelf": "تدريب صوتك",
+      "title": "جارٍ تدريب صوت {{name}}",
+      "titleSelf": "جارٍ تدريب صوتك",
+      "subtitle": "كل إجابة تحدّث الصوت وتختار المقطع التالي.",
+      "count": "تمت الإجابة: {{answered}} · المتبقي: {{left}}",
+      "skip": "تخطي",
+      "notSure": "ليس {{name}} · لا أعرف من",
+      "notSureSelf": "ليس أنا · لا أعرف من",
+      "progress": {
+        "right": "الأسطر المراجَعة الصحيحة",
+        "meetings": "اجتماعات فيها مقاطع",
+        "value": "{{value}} من {{target}}",
+        "needsMeetings_zero": "عدد الاجتماعات الأخرى المطلوب منها مقاطع: {{count}}",
+        "needsMeetings_one": "عدد الاجتماعات الأخرى المطلوب منها مقاطع: {{count}}",
+        "needsMeetings_two": "عدد الاجتماعات الأخرى المطلوب منها مقاطع: {{count}}",
+        "needsMeetings_few": "عدد الاجتماعات الأخرى المطلوب منها مقاطع: {{count}}",
+        "needsMeetings_many": "عدد الاجتماعات الأخرى المطلوب منها مقاطع: {{count}}",
+        "needsMeetings_other": "عدد الاجتماعات الأخرى المطلوب منها مقاطع: {{count}}"
+      },
+      "delta": {
+        "clips": "مقاطع الصوت: من {{from}} إلى {{to}}",
+        "newLines_zero": "أسطر جديدة تشبه الآن صوت {{name}}: {{count}}",
+        "newLines_one": "أسطر جديدة تشبه الآن صوت {{name}}: {{count}}",
+        "newLines_two": "أسطر جديدة تشبه الآن صوت {{name}}: {{count}}",
+        "newLines_few": "أسطر جديدة تشبه الآن صوت {{name}}: {{count}}",
+        "newLines_many": "أسطر جديدة تشبه الآن صوت {{name}}: {{count}}",
+        "newLines_other": "أسطر جديدة تشبه الآن صوت {{name}}: {{count}}",
+        "undone": "تم التراجع عن آخر إجابة"
+      },
+      "why": {
+        "unverified": "حُفظ باسم {{name}} دون تحقق",
+        "sample": "صوت من اجتماع دُعي إليه {{name}}",
+        "mismatch": "باسم {{other}}، ويشبه صوت {{name}}",
+        "close": "قد يكون {{name}} أو {{other}}",
+        "maybe": "قد يكون {{name}}",
+        "check": "باسم {{name}}، دون يقين"
+      },
+      "keys": {
+        "replay": "إعادة التشغيل",
+        "undo": "التراجع عن آخر إجابة",
+        "close": "إغلاق"
+      },
+      "errors": {
+        "undo": "تعذّر التراجع عن هذه الإجابة."
+      },
+      "done": {
+        "title": "لا يوجد الآن ما يستحق المراجعة لصوت {{name}}",
+        "titleSelf": "لا يوجد الآن ما يستحق المراجعة لصوتك",
+        "answered_zero": "الإجابات في هذه الجلسة: {{count}}",
+        "answered_one": "الإجابات في هذه الجلسة: {{count}}",
+        "answered_two": "الإجابات في هذه الجلسة: {{count}}",
+        "answered_few": "الإجابات في هذه الجلسة: {{count}}",
+        "answered_many": "الإجابات في هذه الجلسة: {{count}}",
+        "answered_other": "الإجابات في هذه الجلسة: {{count}}",
+        "clips_zero": "المقاطع: {{count}}",
+        "clips_one": "المقاطع: {{count}}",
+        "clips_two": "المقاطع: {{count}}",
+        "clips_few": "المقاطع: {{count}}",
+        "clips_many": "المقاطع: {{count}}",
+        "clips_other": "المقاطع: {{count}}",
+        "hint": "تُستبعد الأسطر القصيرة وكلمات الحشو. ستأتي الاجتماعات الجديدة مع {{name}} بالمزيد.",
+        "hintSelf": "تُستبعد الأسطر القصيرة وكلمات الحشو. ستأتي الاجتماعات الجديدة بالمزيد.",
+        "close": "تم"
+      }
     }
   }
 }

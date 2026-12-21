@@ -4939,6 +4939,57 @@
       "someoneElse": "Jemand anderes",
       "notPerson": "Nicht {{name}}",
       "notMe": "Nicht ich"
+    },
+    "training": {
+      "train": "Stimme von {{name}} trainieren",
+      "trainSelf": "Deine Stimme trainieren",
+      "title": "Stimme von {{name}} wird trainiert",
+      "titleSelf": "Deine Stimme wird trainiert",
+      "subtitle": "Jede Antwort aktualisiert die Stimme und wählt den nächsten Clip.",
+      "count": "{{answered}} beantwortet · {{left}} übrig",
+      "skip": "Überspringen",
+      "notSure": "Nicht {{name}} · weiß nicht, wer",
+      "notSureSelf": "Nicht ich · weiß nicht, wer",
+      "progress": {
+        "right": "Richtig geprüfte Zeilen",
+        "meetings": "Meetings mit Clips",
+        "value": "{{value}} von {{target}}",
+        "needsMeetings_one": "Braucht Clips aus {{count}} weiteren Meeting",
+        "needsMeetings_other": "Braucht Clips aus {{count}} weiteren Meetings"
+      },
+      "delta": {
+        "clips": "Stimme: {{from}} → {{to}} Clips",
+        "newLines_one": "{{count}} neue Zeile klingt jetzt nach {{name}}",
+        "newLines_other": "{{count}} neue Zeilen klingen jetzt nach {{name}}",
+        "undone": "Letzte Antwort rückgängig gemacht"
+      },
+      "why": {
+        "unverified": "Ohne Prüfung für {{name}} gespeichert",
+        "sample": "Eine Stimme aus einem Meeting, zu dem {{name}} eingeladen war",
+        "mismatch": "Als {{other}} benannt, klingt nach {{name}}",
+        "close": "Könnte {{name}} oder {{other}} sein",
+        "maybe": "Könnte {{name}} sein",
+        "check": "Als {{name}} benannt, unsicher"
+      },
+      "keys": {
+        "replay": "erneut abspielen",
+        "undo": "letzte Antwort rückgängig machen",
+        "close": "schließen"
+      },
+      "errors": {
+        "undo": "Diese Antwort konnte nicht rückgängig gemacht werden."
+      },
+      "done": {
+        "title": "Für {{name}} gibt es gerade nichts mehr, das sich zu prüfen lohnt",
+        "titleSelf": "Für dich gibt es gerade nichts mehr, das sich zu prüfen lohnt",
+        "answered_one": "{{count}} Antwort in dieser Sitzung",
+        "answered_other": "{{count}} Antworten in dieser Sitzung",
+        "clips_one": "{{count}} Clip",
+        "clips_other": "{{count}} Clips",
+        "hint": "Kurze Zeilen und Füllwörter werden ausgelassen. Neue Meetings mit {{name}} bringen mehr.",
+        "hintSelf": "Kurze Zeilen und Füllwörter werden ausgelassen. Neue Meetings bringen mehr.",
+        "close": "Fertig"
+      }
     }
   }
 }

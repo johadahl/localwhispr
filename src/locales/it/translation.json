@@ -4956,6 +4956,57 @@
       "someoneElse": "Qualcun altro",
       "notPerson": "Non è {{name}}",
       "notMe": "Non sono io"
+    },
+    "training": {
+      "train": "Addestra la voce di {{name}}",
+      "trainSelf": "Addestra la tua voce",
+      "title": "Addestramento della voce di {{name}}",
+      "titleSelf": "Addestramento della tua voce",
+      "subtitle": "Ogni risposta aggiorna la voce e sceglie la clip successiva.",
+      "count": "{{answered}} risposte · {{left}} rimaste",
+      "skip": "Salta",
+      "notSure": "Non è {{name}} · non so chi sia",
+      "notSureSelf": "Non sono io · non so chi sia",
+      "progress": {
+        "right": "Righe controllate giuste",
+        "meetings": "Riunioni con clip",
+        "value": "{{value}} su {{target}}",
+        "needsMeetings_one": "Servono clip da {{count}} altra riunione",
+        "needsMeetings_other": "Servono clip da altre {{count}} riunioni"
+      },
+      "delta": {
+        "clips": "Voce: {{from}} → {{to}} clip",
+        "newLines_one": "{{count}} nuova riga ora sembra {{name}}",
+        "newLines_other": "{{count}} nuove righe ora sembrano {{name}}",
+        "undone": "Ultima risposta annullata"
+      },
+      "why": {
+        "unverified": "Salvata per {{name}} senza verifica",
+        "sample": "Una voce da una riunione a cui era invitato {{name}}",
+        "mismatch": "Indicato come {{other}}, sembra {{name}}",
+        "close": "Potrebbe essere {{name}} o {{other}}",
+        "maybe": "Potrebbe essere {{name}}",
+        "check": "Indicato come {{name}}, non certo"
+      },
+      "keys": {
+        "replay": "riascolta",
+        "undo": "annulla l'ultima risposta",
+        "close": "chiudi"
+      },
+      "errors": {
+        "undo": "Impossibile annullare questa risposta."
+      },
+      "done": {
+        "title": "Per ora non c'è altro da controllare per {{name}}",
+        "titleSelf": "Per ora non c'è altro da controllare per te",
+        "answered_one": "{{count}} risposta in questa sessione",
+        "answered_other": "{{count}} risposte in questa sessione",
+        "clips_one": "{{count}} clip",
+        "clips_other": "{{count}} clip",
+        "hint": "Le righe brevi e i riempitivi sono esclusi. Nuove riunioni con {{name}} ne porteranno altre.",
+        "hintSelf": "Le righe brevi e i riempitivi sono esclusi. Nuove riunioni ne porteranno altre.",
+        "close": "Fatto"
+      }
     }
   }
 }

@@ -4939,6 +4939,57 @@
       "someoneElse": "其他人",
       "notPerson": "不是 {{name}}",
       "notMe": "不是我"
+    },
+    "training": {
+      "train": "訓練 {{name}} 的聲音",
+      "trainSelf": "訓練你的聲音",
+      "title": "正在訓練 {{name}} 的聲音",
+      "titleSelf": "正在訓練你的聲音",
+      "subtitle": "每次回答都會更新聲音，並挑選下一個片段。",
+      "count": "已回答 {{answered}} · 剩餘 {{left}}",
+      "skip": "略過",
+      "notSure": "不是 {{name}} · 不確定是誰",
+      "notSureSelf": "不是我 · 不確定是誰",
+      "progress": {
+        "right": "複核正確的語句",
+        "meetings": "含片段的會議",
+        "value": "{{value}} / {{target}}",
+        "needsMeetings_one": "還需要另外 {{count}} 場會議的片段",
+        "needsMeetings_other": "還需要另外 {{count}} 場會議的片段"
+      },
+      "delta": {
+        "clips": "聲音：片段 {{from}} → {{to}}",
+        "newLines_one": "{{count}} 句新語句現在聽起來像 {{name}}",
+        "newLines_other": "{{count}} 句新語句現在聽起來像 {{name}}",
+        "undone": "已復原上一個回答"
+      },
+      "why": {
+        "unverified": "未經核對就儲存為 {{name}}",
+        "sample": "來自 {{name}} 受邀會議的一個聲音",
+        "mismatch": "標為 {{other}}，聽起來像 {{name}}",
+        "close": "可能是 {{name}} 或 {{other}}",
+        "maybe": "可能是 {{name}}",
+        "check": "標為 {{name}}，不確定"
+      },
+      "keys": {
+        "replay": "重新播放",
+        "undo": "復原上一個回答",
+        "close": "關閉"
+      },
+      "errors": {
+        "undo": "無法復原該回答。"
+      },
+      "done": {
+        "title": "{{name}} 目前沒有更多值得複核的內容",
+        "titleSelf": "你的聲音目前沒有更多值得複核的內容",
+        "answered_one": "本次已回答 {{count}} 句",
+        "answered_other": "本次已回答 {{count}} 句",
+        "clips_one": "{{count}} 個片段",
+        "clips_other": "{{count}} 個片段",
+        "hint": "短句和語助詞不會列出。與 {{name}} 的新會議會帶來更多。",
+        "hintSelf": "短句和語助詞不會列出。新的會議會帶來更多。",
+        "close": "完成"
+      }
     }
   }
 }

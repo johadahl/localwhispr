@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MoreHorizontal, Trash2, Users } from "../icons";
+import { MoreHorizontal, Play, Trash2, Users } from "../icons";
 import { cn } from "../lib/utils";
 import { ConfirmDialog } from "../ui/dialog";
 import {
@@ -14,8 +14,10 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { SuggestedClips } from "./SuggestedClips";
+import { ProgressBar, TrainingSession } from "./TrainingSession";
 import { VoiceClipList } from "./VoiceClipList";
-import { daysUntil, formatDay } from "./peopleFormat";
+import { daysUntil, formatDay, voiceStateLabel } from "./peopleFormat";
+import { CONFIDENT_MIN_LINES, CONFIDENT_MIN_MEETINGS, progressPart } from "./voiceProgress";
 import type {
   PersonDetail as PersonDetailData,
   PersonMeeting,
@@ -45,6 +47,7 @@ export function PersonDetail({
 }: PersonDetailProps) {
   const { t, i18n } = useTranslation();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [training, setTraining] = useState(false);
   const displayName = person.isSelf ? t("notes.speaker.you") : person.name;
   const subtitle = [
     person.email,
@@ -118,11 +121,19 @@ export function PersonDetail({
       </div>
 
       <div className="flex flex-col gap-3">
-        <VoiceCard person={person} />
+        <VoiceCard person={person} onTrain={() => setTraining(true)} />
         <MeetingsCard meetings={person.meetings} onOpenNote={onOpenNote} />
         <VoiceClipList clips={person.clips} onRemove={onRemoveClip} />
         <SuggestedClips person={person} people={people} onAnswer={onAnswer} />
       </div>
+
+      <TrainingSession
+        person={person}
+        people={people}
+        open={training}
+        onClose={() => setTraining(false)}
+        onOpenGroup={openNothingYet}
+      />
 
       <ConfirmDialog
         open={confirmDelete}
@@ -140,19 +151,15 @@ export function PersonDetail({
   );
 }
 
-function VoiceCard({ person }: { person: PersonDetailData }) {
+const openNothingYet = () => {};
+
+function VoiceCard({ person, onTrain }: { person: PersonDetailData; onTrain: () => void }) {
   const { t } = useTranslation();
   const state = person.state;
-  const pill =
-    state === "confident"
-      ? person.isSelf
-        ? t("people.voice.confidentSelf")
-        : t("people.voice.confident", { name: person.name })
-      : state === "learning"
-        ? person.isSelf
-          ? t("people.voice.learningSelf")
-          : t("people.voice.learning", { name: person.name })
-        : t("people.voice.none");
+  const canTrain = person.suggestions.some((card) => card.useful);
+  const right = progressPart(person.review?.right ?? 0, CONFIDENT_MIN_LINES);
+  const meetings = progressPart(person.clipMeetings, CONFIDENT_MIN_MEETINGS);
+  const missingMeetings = CONFIDENT_MIN_MEETINGS - person.clipMeetings;
 
   return (
     <section className="rounded-lg border border-default bg-surface-primary px-3.5 py-3">
@@ -168,7 +175,7 @@ function VoiceCard({ person }: { person: PersonDetailData }) {
             state === "none" && "bg-text-primary/5 text-tertiary"
           )}
         >
-          {pill}
+          {voiceStateLabel(person, t)}
         </span>
       </div>
       {state === "none" ? (
@@ -178,22 +185,55 @@ function VoiceCard({ person }: { person: PersonDetailData }) {
             : t("people.voice.start", { name: person.name })}
         </p>
       ) : (
-        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-          <Stat value={String(person.clipCount)} label={t("people.voice.clipsLabel")} />
-          <Stat value={String(person.clipMeetings)} label={t("people.voice.clipMeetingsLabel")} />
-          {person.review && person.review.lines > 0 ? (
-            <Stat
-              value={t("people.voice.reviewValue", {
-                right: person.review.right,
-                total: person.review.lines,
-              })}
-              label={t("people.voice.reviewLabel", { count: person.review.meetings })}
+        <>
+          <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+            <Stat value={String(person.clipCount)} label={t("people.voice.clipsLabel")} />
+            {person.review && person.review.lines > 0 ? (
+              <Stat
+                value={t("people.voice.reviewValue", {
+                  right: person.review.right,
+                  total: person.review.lines,
+                })}
+                label={t("people.voice.reviewLabel", { count: person.review.meetings })}
+              />
+            ) : (
+              <Stat value="—" label={t("people.voice.noReviews")} />
+            )}
+          </dl>
+          <div className="mt-3 grid grid-cols-2 gap-4">
+            <ProgressBar
+              label={t("people.training.progress.right")}
+              value={t("people.training.progress.value", right)}
+              fraction={right.fraction}
             />
-          ) : (
-            <Stat value="—" label={t("people.voice.noReviews")} />
-          )}
-        </dl>
+            <ProgressBar
+              label={t("people.training.progress.meetings")}
+              value={t("people.training.progress.value", meetings)}
+              fraction={meetings.fraction}
+            />
+          </div>
+        </>
       )}
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        {state !== "none" && missingMeetings > 0 && (
+          <p className="min-w-0 flex-1 text-[11px] text-tertiary">
+            {t("people.training.progress.needsMeetings", { count: missingMeetings })}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onTrain}
+          disabled={!canTrain}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-brand-solid px-3 py-1.5 text-xs font-medium text-on-solid hover:opacity-90 disabled:opacity-50 disabled:hover:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <Play size={11} />
+          <span dir="auto">
+            {person.isSelf
+              ? t("people.training.trainSelf")
+              : t("people.training.train", { name: person.name })}
+          </span>
+        </button>
+      </div>
     </section>
   );
 }

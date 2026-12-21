@@ -4939,6 +4939,57 @@
       "someoneElse": "別の人",
       "notPerson": "{{name}} ではない",
       "notMe": "自分ではない"
+    },
+    "training": {
+      "train": "{{name}} の声を学習",
+      "trainSelf": "自分の声を学習",
+      "title": "{{name}} の声を学習中",
+      "titleSelf": "自分の声を学習中",
+      "subtitle": "回答するたびに声が更新され、次のクリップが選ばれます。",
+      "count": "回答 {{answered}} 件 · 残り {{left}} 件",
+      "skip": "スキップ",
+      "notSure": "{{name}} ではない · 誰かわからない",
+      "notSureSelf": "自分ではない · 誰かわからない",
+      "progress": {
+        "right": "確認して正しかった行",
+        "meetings": "クリップのある会議",
+        "value": "{{target}} 件中 {{value}} 件",
+        "needsMeetings_one": "あと {{count}} 件の会議のクリップが必要です",
+        "needsMeetings_other": "あと {{count}} 件の会議のクリップが必要です"
+      },
+      "delta": {
+        "clips": "声: クリップ {{from}} → {{to}} 件",
+        "newLines_one": "新しく {{count}} 行が {{name}} の声に聞こえます",
+        "newLines_other": "新しく {{count}} 行が {{name}} の声に聞こえます",
+        "undone": "直前の回答を取り消しました"
+      },
+      "why": {
+        "unverified": "確認なしで {{name}} として保存",
+        "sample": "{{name}} が招待された会議の声",
+        "mismatch": "{{other}} と表示、{{name}} の声に聞こえる",
+        "close": "{{name}} か {{other}} かもしれない",
+        "maybe": "{{name}} かもしれない",
+        "check": "{{name}} と表示、確信なし"
+      },
+      "keys": {
+        "replay": "もう一度再生",
+        "undo": "直前の回答を取り消す",
+        "close": "閉じる"
+      },
+      "errors": {
+        "undo": "この回答を取り消せませんでした。"
+      },
+      "done": {
+        "title": "今のところ {{name}} について確認する価値のあるものはありません",
+        "titleSelf": "今のところ自分の声について確認する価値のあるものはありません",
+        "answered_one": "このセッションで {{count}} 件回答",
+        "answered_other": "このセッションで {{count}} 件回答",
+        "clips_one": "クリップ {{count}} 件",
+        "clips_other": "クリップ {{count}} 件",
+        "hint": "短い行やフィラーは除外されます。{{name}} との新しい会議でさらに増えます。",
+        "hintSelf": "短い行やフィラーは除外されます。新しい会議でさらに増えます。",
+        "close": "完了"
+      }
     }
   }
 }

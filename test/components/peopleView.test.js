@@ -216,3 +216,48 @@ test("someone with no voice is offered unnamed speakers from their meetings", as
   assert.ok(html.includes("Is any of them Oskar?"));
   assert.ok(!html.includes("More actions"));
 });
+
+const trainButton = (html) =>
+  html.match(/<button[^>]*>(?:(?!<\/button>).)*Train Tomas&#x27;s voice/)?.[0];
+
+test("the voice card shows progress toward Voice known and a Train button", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const props = {
+    people: [summary()],
+    onAnswer: async () => {},
+    onRemoveClip: () => {},
+    onDelete: () => {},
+    onMerge: () => {},
+    onOpenNote: () => {},
+  };
+  const learning = {
+    clipCount: 7,
+    clipMeetings: 1,
+    review: { right: 7, wrong: 1, lines: 8, meetings: 1, score: 7 / 8 },
+  };
+  const html = renderStatic(PersonDetail, {
+    ...props,
+    person: detail({ ...learning, suggestions: [suggestion(1, { useful: true })] }),
+  });
+  assert.ok(html.includes("Reviewed lines right"));
+  assert.ok(html.includes("7 of 10"));
+  assert.ok(html.includes("Meetings with clips"));
+  assert.ok(html.includes("1 of 3"));
+  assert.ok(html.includes("Needs clips from 2 more meetings"));
+  assert.ok(trainButton(html), "the Train button is there");
+  assert.ok(!/\sdisabled=""/.test(trainButton(html)), "a useful card enables it");
+
+  const fillersOnly = renderStatic(PersonDetail, {
+    ...props,
+    person: detail({ ...learning, suggestions: [suggestion(1, { useful: false })] }),
+  });
+  assert.ok(/\sdisabled=""/.test(trainButton(fillersOnly)), "fillers alone leave it disabled");
+});
+
+test("the voice targets mirror the rule main applies", async () => {
+  const main = require("../../src/helpers/voiceMatcher.js");
+  const renderer = await import("../../src/components/people/voiceProgress.ts");
+  assert.equal(renderer.CONFIDENT_MIN_LINES, main.CONFIDENT_MIN_LINES);
+  assert.equal(renderer.CONFIDENT_MIN_MEETINGS, main.CONFIDENT_MIN_MEETINGS);
+});

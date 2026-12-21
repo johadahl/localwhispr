@@ -126,6 +126,17 @@ export function useLineAudio(
     }
   }, []);
 
+  const replay = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      setRequested(true);
+      return;
+    }
+    audio.currentTime = 0;
+    setCurrentMs(0);
+    void audio.play().catch(() => setStatus("ready"));
+  }, []);
+
   const seek = useCallback((fraction: number) => {
     const audio = audioRef.current;
     if (!audio || !Number.isFinite(audio.duration)) return;
@@ -133,7 +144,7 @@ export function useLineAudio(
     setCurrentMs(audio.currentTime * 1000);
   }, []);
 
-  return { status, currentMs, durationMs, toggle, seek };
+  return { status, currentMs, durationMs, toggle, replay, seek };
 }
 
 export function formatClock(ms: number) {
