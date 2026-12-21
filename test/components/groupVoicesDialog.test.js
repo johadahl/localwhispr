@@ -385,3 +385,19 @@ test("Review is off for a voice that isn't in the people list", async (t) => {
   assert.equal(ingvar.disabled, true);
   assert.equal(notSure.disabled, false, "Not sure reviews the named person, who is listed");
 });
+
+test("the summary counts the lines named and the ones the user has heard", async (t) => {
+  installApi();
+  await render(
+    t,
+    React.createElement(GroupVoicesDialog, {
+      noteId: 4,
+      namedName: "Charlotta",
+      open: true,
+      people: PEOPLE,
+      onClose: () => {},
+      onReview: () => {},
+    })
+  );
+  assert.ok(dialogText().includes("50 lines named Charlotta, 4 heard by you"));
+});
