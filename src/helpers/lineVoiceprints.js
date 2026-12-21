@@ -168,6 +168,14 @@ class LineVoiceprintJob {
     return run;
   }
 
+  async enqueueNote(noteId) {
+    if (this._stopped || noteId == null) return;
+    const manifests = this.recordings
+      .listForNote(noteId)
+      .filter((manifest) => manifest.status === "ready");
+    await Promise.all(manifests.map((manifest) => this.enqueue(noteId, manifest.id)));
+  }
+
   async backfill() {
     if (this._stopped) return;
     const manifests = this.recordings.listAll().filter((manifest) => manifest.status === "ready");
@@ -221,7 +229,11 @@ class LineVoiceprintJob {
       if (!range || range.durationMs < MIN_CLIP_MS) continue;
       lines.push({ ...line, range });
     }
-    let stored = 0;
+    let stored = this.voice.pruneLineVoiceprints(
+      noteId,
+      recordingId,
+      mine.map((entry) => lineKey(entry.seg))
+    );
     for (const window of decodeWindows(lines)) {
       if (this._stopped) break;
       stored += await this._processWindow(noteId, recordingId, window);
@@ -232,7 +244,23 @@ class LineVoiceprintJob {
     }
   }
 
+  _store(noteId, recordingId, line, { startMs, speechMs, embedding }) {
+    this.voice.upsertLineVoiceprint({
+      noteId,
+      recordingId,
+      lineKey: line.lineKey,
+      source: line.source,
+      startMs,
+      endMs: startMs + speechMs,
+      words: line.words,
+      speechMs,
+      embedding,
+      version: this.version,
+    });
+  }
+
   async _processWindow(noteId, recordingId, window) {
+    if (!(await this._waitUntilIdle())) return 0;
     let samples;
     try {
       samples = await this.recordings.readRange(
@@ -249,6 +277,7 @@ class LineVoiceprintJob {
     }
     if (!samples) return 0;
     const cuts = [];
+    const silent = [];
     for (const line of window.lines) {
       const from = Math.round((line.range.offsetMs - window.offsetMs) * SAMPLES_PER_MS);
       const to = Math.min(
@@ -257,33 +286,38 @@ class LineVoiceprintJob {
       );
       const speech = from < to ? trimSilence(samples, from, to) : null;
       if (speech) cuts.push({ line, ...speech });
+      else silent.push(line);
+    }
+    if (!this._noteExists(noteId)) return 0;
+    for (const line of silent) {
+      this._store(noteId, recordingId, line, {
+        startMs: line.start,
+        speechMs: 0,
+        embedding: Buffer.alloc(0),
+      });
     }
     let stored = 0;
     for (let i = 0; i < cuts.length; i += BATCH_SIZE) {
       if (!(await this._waitUntilIdle())) break;
       const batch = cuts.slice(i, i + BATCH_SIZE);
       const embeddings = await Promise.all(batch.map((cut) => this._embed(cut.samples)));
-      if (this._stopped) break;
+      if (this._stopped || !this._noteExists(noteId)) break;
       batch.forEach((cut, index) => {
         const embedding = embeddings[index];
         if (!embedding) return;
-        const startMs = cut.line.start + cut.leadMs;
-        this.voice.upsertLineVoiceprint({
-          noteId,
-          recordingId,
-          lineKey: cut.line.lineKey,
-          source: cut.line.source,
-          startMs,
-          endMs: startMs + cut.speechMs,
-          words: cut.line.words,
+        this._store(noteId, recordingId, cut.line, {
+          startMs: cut.line.start + cut.leadMs,
           speechMs: cut.speechMs,
           embedding: float32ToBuffer(embedding),
-          version: this.version,
         });
         stored += 1;
       });
     }
     return stored;
+  }
+
+  _noteExists(noteId) {
+    return Boolean(this.database.getNote(noteId));
   }
 
   async _embed(samples) {

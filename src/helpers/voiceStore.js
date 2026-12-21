@@ -346,6 +346,19 @@ class VoiceStore {
     );
   }
 
+  pruneLineVoiceprints(noteId, recordingId, keepLineKeys) {
+    const keep = new Set(keepLineKeys);
+    const gone = this.db
+      .prepare(
+        "SELECT rowid AS rowid, line_key FROM line_voiceprints WHERE note_id = ? AND recording_id = ?"
+      )
+      .all(noteId, recordingId)
+      .filter((row) => !keep.has(row.line_key));
+    const remove = this.db.prepare("DELETE FROM line_voiceprints WHERE rowid = ?");
+    for (const row of gone) remove.run(row.rowid);
+    return gone.length;
+  }
+
   deleteLineVoiceprints({ noteId, recordingId, keepRecordingIds } = {}) {
     const where = [];
     const params = [];

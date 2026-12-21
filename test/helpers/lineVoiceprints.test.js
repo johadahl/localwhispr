@@ -170,6 +170,7 @@ test("waits while busy", async (t) => {
     },
     wait: async (ms) => {
       waits.push(ms);
+      assert.equal(ctx.reads.length, 0, "nothing is decoded while busy");
       assert.equal(ctx.extracted.length, 0);
       busy = false;
     },
@@ -180,7 +181,7 @@ test("waits while busy", async (t) => {
   assert.equal(ctx.extracted.length, 1);
 });
 
-test("embeds in batches of four, checking busy before each batch", async (t) => {
+test("embeds in batches of four, checking busy before decoding and before each batch", async (t) => {
   const segments = [];
   for (let i = 0; i < 9; i++) segments.push(seg(i + 1, "system", i * 6, i * 6 + 5, `line ${i}`));
   let checks = 0;
@@ -193,7 +194,7 @@ test("embeds in batches of four, checking busy before each batch", async (t) => 
   });
   await job.enqueue(1, "rec-1");
   assert.equal(rows().length, 9);
-  assert.equal(checks, 3);
+  assert.equal(checks, 4);
 });
 
 test("silence around a line is trimmed before embedding", async (t) => {
@@ -213,10 +214,48 @@ test("silence around a line is trimmed before embedding", async (t) => {
 test("a line with too little speech after trimming gets no voiceprint", async (t) => {
   const segments = [seg(1, "system", 0, 5)];
   const signal = () => (ms) => (ms >= 1000 && ms < 2000 ? tone(ms) : 0);
-  const { job, rows, extracted } = setup(t, { segments, signal });
+  const { job, rows, extracted, reads, database } = setup(t, { segments, signal });
   await job.enqueue(1, "rec-1");
   assert.equal(extracted.length, 0);
-  assert.equal(rows().length, 0);
+  assert.equal(rows().length, 1, "a marker keeps the line from being decoded again");
+  assert.equal(rows()[0].embedding.length, 0);
+  assert.deepEqual(database.voice.lineVoiceprints(3), []);
+  assert.equal(database.voice.lineVoiceprintStamp(3), "0|0|0");
+  await job.enqueue(1, "rec-1");
+  assert.equal(reads.length, 1);
+});
+
+test("a note deleted while its lines embed stores nothing more", async (t) => {
+  const segments = [];
+  for (let i = 0; i < 6; i++) segments.push(seg(i + 1, "system", i * 6, i * 6 + 5, `line ${i}`));
+  const ctx = setup(t, { segments });
+  ctx.database.getNote = (id) =>
+    ctx.raw.prepare("SELECT * FROM notes WHERE id = ?").get(id) ?? null;
+  const extract = ctx.job.embedder.extractEmbeddingFromSamples;
+  ctx.job.embedder.extractEmbeddingFromSamples = async (samples) => {
+    ctx.raw.prepare("DELETE FROM notes WHERE id = 1").run();
+    return extract(samples);
+  };
+  await ctx.job.enqueue(1, "rec-1");
+  assert.equal(ctx.rows().length, 0);
+});
+
+test("lines edited away lose their voiceprints on the next pass", async (t) => {
+  const segments = [seg(1, "system", 0, 4), seg(2, "system", 5, 9, "and more")];
+  const ctx = setup(t, { segments });
+  await ctx.job.enqueue(1, "rec-1");
+  assert.equal(ctx.rows().length, 2);
+  const edited = [stored(segments[0]), { ...stored(segments[1]), text: "and more words" }];
+  ctx.raw.prepare("UPDATE notes SET transcript = ? WHERE id = 1").run(JSON.stringify(edited));
+  await ctx.job.enqueue(1, "rec-1");
+  const keys = prepareNote({ transcript: JSON.stringify(edited) }).transcript.map(lineKey);
+  assert.deepEqual(
+    ctx
+      .rows()
+      .map((row) => row.line_key)
+      .sort(),
+    [...keys].sort()
+  );
 });
 
 test("a new embedding version recomputes every line", async (t) => {
@@ -342,4 +381,24 @@ test("updates go out at most every 2 s while the job runs, and once at the end",
   assert.equal(updates.length, 3);
   assert.equal(timers[0].ms, 1500);
   assert.equal(timers.at(-1).cleared, true);
+});
+
+test("enqueueNote passes every kept recording of an edited note through the job", async (t) => {
+  const segments = [seg(1, "system", 0, 4), seg(2, "system", 5, 9, "and more")];
+  const ctx = setup(t, { segments });
+  await ctx.job.enqueueNote(1);
+  assert.equal(ctx.rows().length, 2);
+  const edited = [stored(segments[0])];
+  ctx.raw.prepare("UPDATE notes SET transcript = ? WHERE id = 1").run(JSON.stringify(edited));
+  await ctx.job.enqueueNote(1);
+  assert.equal(ctx.rows().length, 1);
+  await ctx.job.enqueueNote(2);
+});
+
+test("deleting a note's speaker rows takes its line voiceprints too", async (t) => {
+  const ctx = setup(t, { segments: [seg(1, "system", 0, 4)] });
+  await ctx.job.enqueue(1, "rec-1");
+  assert.equal(ctx.rows().length, 1);
+  ctx.database._deleteSpeakerRowsForNotes("SELECT id FROM notes WHERE id = ?", 1);
+  assert.equal(ctx.rows().length, 0);
 });
