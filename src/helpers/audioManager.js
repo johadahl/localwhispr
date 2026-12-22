@@ -5605,7 +5605,8 @@ class AudioManager {
       this.onError?.({
         code: "NETWORK_ERROR",
         title: "streaming.errors.cloudUnreachable.title",
-        description: "Transcription service unreachable — using the local engine for this recording.",
+        description:
+          "Transcription service unreachable — using the local engine for this recording.",
         messageKey: "streaming.errors.cloudUnreachable.fallback",
       });
       return { needsFallback: true };
