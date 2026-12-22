@@ -1294,6 +1294,7 @@ function performSyncTeardown() {
   require("./src/helpers/mediaPlayer").close();
   if (ipcHandlers) ipcHandlers._cleanupTextEditMonitor();
   ipcHandlers?._lineVoiceprints?.stop();
+  ipcHandlers?._peopleService?.stop();
   ipcHandlers?._voiceClips?.clearHeld();
   if (textEditMonitor) textEditMonitor.stopMonitoring();
 }

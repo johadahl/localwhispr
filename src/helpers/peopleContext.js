@@ -5,6 +5,8 @@ const { ScoreMatrix, matrixVoices } = require("./scoreMatrix");
 const { noteViews } = require("./voiceQueue");
 
 const NO_KEYS = new Set();
+const ROW_PAGE = 2000;
+const EMBEDDING_CHUNK = 1000;
 const NOTE_FIELDS = ["title", "created_at", "participants", "transcript", "folder_id", "space_id"];
 
 const trackKey = (noteId, recordingId, source) => `${noteId}|${recordingId}|${source}`;
@@ -172,39 +174,66 @@ class PeopleContext {
     return byProfile;
   }
 
-  _loadVoiceprints() {
+  *_voiceprintSteps() {
     const stamp = this.voice.lineVoiceprintStamp(this.version);
     if (stamp === this.voiceprintStamp) return;
-    const rows = this.voice.lineVoiceprintRows(this.version);
-    const missing = rows.map((row) => row.rowid).filter((rowid) => !this.voiceprintRows.has(rowid));
-    const fetched = missing.length > 0 ? this.voice.lineVoiceprintEmbeddings(missing) : new Map();
     const next = new Map();
-    for (const row of rows) {
-      const old = this.voiceprintRows.get(row.rowid);
-      if (old && old.lineKey === row.line_key && old.noteId === row.note_id) {
-        next.set(row.rowid, old);
-        continue;
+    const missing = [];
+    let after = 0;
+    for (;;) {
+      const rows = this.voice.lineVoiceprintRows(this.version, { after, limit: ROW_PAGE });
+      for (const row of rows) {
+        const old = this.voiceprintRows.get(row.rowid);
+        if (old && old.lineKey === row.line_key && old.noteId === row.note_id) {
+          next.set(row.rowid, old);
+        } else {
+          next.set(row.rowid, null);
+          missing.push(row);
+        }
       }
-      const embedding = fetched.get(row.rowid);
-      next.set(
-        row.rowid,
-        embedding
-          ? {
-              noteId: row.note_id,
-              recordingId: row.recording_id,
-              lineKey: row.line_key,
-              source: row.source,
-              startMs: row.start_ms,
-              endMs: row.end_ms,
-              words: row.words,
-              speechMs: row.speech_ms,
-              embedding,
-            }
-          : null
-      );
+      if (rows.length < ROW_PAGE) break;
+      after = rows[rows.length - 1].rowid;
+      yield;
+    }
+    for (let i = 0; i < missing.length; i += EMBEDDING_CHUNK) {
+      yield;
+      const chunk = missing.slice(i, i + EMBEDDING_CHUNK);
+      const fetched = this.voice.lineVoiceprintEmbeddings(chunk.map((row) => row.rowid));
+      for (const row of chunk) {
+        const embedding = fetched.get(row.rowid);
+        if (!embedding) continue;
+        next.set(row.rowid, {
+          noteId: row.note_id,
+          recordingId: row.recording_id,
+          lineKey: row.line_key,
+          source: row.source,
+          startMs: row.start_ms,
+          endMs: row.end_ms,
+          words: row.words,
+          speechMs: row.speech_ms,
+          embedding,
+        });
+      }
     }
     this.voiceprintRows = next;
     this.voiceprintStamp = stamp;
+  }
+
+  _loadVoiceprints() {
+    const steps = this._voiceprintSteps();
+    while (!steps.next().done);
+  }
+
+  async prepare(slicer) {
+    for (const note of this._loadNotes()) {
+      this._keysOf(note);
+      if (!(await slicer.pause())) return false;
+    }
+    const steps = this._voiceprintSteps();
+    while (!steps.next().done) {
+      if (!(await slicer.pause())) return false;
+    }
+    return true;
   }
 
   _currentVoiceprints() {
@@ -251,12 +280,27 @@ class PeopleContext {
     return viewsOf;
   }
 
-  refresh({ retentionDays = 30, reloadManifests = false, isNoteRecording = () => false } = {}) {
+  refresh(options) {
+    const steps = this.refreshSteps(options);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
+  }
+
+  *refreshSteps({
+    retentionDays = 30,
+    reloadManifests = false,
+    isNoteRecording = () => false,
+  } = {}) {
     const notes = this._loadNotes();
+    yield;
     const mappingsByNote = this._loadMappings();
-    const manifestsByNote = this._loadManifests(reloadManifests);
+    const manifestsByNote = this._loadManifests(
+      typeof reloadManifests === "function" ? reloadManifests() : reloadManifests
+    );
     const clipsByProfile = this._loadClips();
     this._loadVoiceprints();
+    yield;
     const profiles = this.db
       .prepare("SELECT id, display_name, email, is_self FROM speaker_profiles")
       .all();
@@ -282,11 +326,14 @@ class PeopleContext {
         clipIds: clips.map((clip) => clip.id),
       };
     });
+    yield;
     const voiceprintsByLine = this._currentVoiceprints();
     const lines = new Map(
       [...voiceprintsByLine].map(([id, voiceprint]) => [id, voiceprint.embedding])
     );
+    yield;
     this.matrix.sync({ lines, voices: matrixVoices(voices) });
+    yield;
     const scores = this.matrix.scores();
     const covered = indexClips(this.voice.allClips());
     const matrix = this.matrix;

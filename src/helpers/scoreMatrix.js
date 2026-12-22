@@ -28,16 +28,19 @@ class Column {
     const ordinals = new Int32Array(capacity * TOP_CLIPS).fill(-1);
     const counts = new Uint8Array(capacity);
     const means = new Float64Array(capacity);
+    const filled = new Uint8Array(capacity);
     if (this.top) {
       top.set(this.top);
       ordinals.set(this.ordinals);
       counts.set(this.counts);
       means.set(this.means);
+      filled.set(this.filled);
     }
     this.top = top;
     this.ordinals = ordinals;
     this.counts = counts;
     this.means = means;
+    this.filled = filled;
   }
 }
 
@@ -54,6 +57,13 @@ class ScoreMatrix {
     this.columns = new Map();
     this.order = [];
     this.picks = new Map();
+    this.warmCursor = 0;
+    this.warm = true;
+  }
+
+  _cool() {
+    this.warmCursor = 0;
+    this.warm = false;
   }
 
   _growTo(slot) {
@@ -70,6 +80,7 @@ class ScoreMatrix {
   _sim(slot, clip) {
     const embedding = this.embeddings[slot];
     if (this.fast && embedding instanceof Float32Array && clip.embedding instanceof Float32Array) {
+      if (this.norms[slot] < 0) this.norms[slot] = squaredNorm(embedding);
       return fastCosine(embedding, this.norms[slot], clip.embedding, clip.norm);
     }
     return this.similarity(embedding, clip.embedding);
@@ -112,6 +123,11 @@ class ScoreMatrix {
       this._insert(column, slot, this._sim(slot, clip), clip.ordinal);
     }
     this._finish(column, slot, voice);
+    column.filled[slot] = 1;
+  }
+
+  _ensure(column, slot) {
+    if (!column.filled[slot]) this._fillCell(column, slot, column.voice);
   }
 
   _addLine(id, embedding) {
@@ -119,7 +135,8 @@ class ScoreMatrix {
     this._growTo(slot);
     this.slots.set(id, slot);
     this.embeddings[slot] = embedding;
-    this.norms[slot] = embedding instanceof Float32Array ? squaredNorm(embedding) : 0;
+    this.norms[slot] = -1;
+    for (const column of this.columns.values()) column.filled[slot] = 0;
     return slot;
   }
 
@@ -154,13 +171,15 @@ class ScoreMatrix {
     if (removed.length === 0 && added.length === 0) return false;
     const gone = new Set(removed);
     for (const slot of this.slots.values()) {
+      if (!column.filled[slot]) continue;
       const base = slot * TOP_CLIPS;
       let refill = false;
       for (let i = 0; i < column.counts[slot]; i++) {
         if (gone.has(column.ordinals[base + i])) refill = true;
       }
       if (refill) {
-        this._fillCell(column, slot, voice);
+        column.filled[slot] = 0;
+        this._cool();
         continue;
       }
       for (const clip of added) this._insert(column, slot, this._sim(slot, clip), clip.ordinal);
@@ -192,18 +211,17 @@ class ScoreMatrix {
       if (!column) {
         column = new Column(this.capacity);
         this.columns.set(voice.key, column);
+        this._cool();
         changed = true;
       }
-      if (this._syncColumn(column, voice)) changed = true;
       column.voice = voice;
+      if (this._syncColumn(column, voice)) changed = true;
     }
     const added = [];
     for (const [id, embedding] of lines) {
       if (!this.slots.has(id)) added.push(this._addLine(id, embedding));
     }
-    for (const slot of added) {
-      for (const column of this.columns.values()) this._fillCell(column, slot, column.voice);
-    }
+    if (added.length > 0) this._cool();
     const order = scorable.map((voice) => ({
       key: voice.key,
       profileId: voice.profileId,
@@ -226,6 +244,7 @@ class ScoreMatrix {
     const slot = this.slots.get(id);
     const column = this.columns.get(key);
     if (slot === undefined || !column) return undefined;
+    this._ensure(column, slot);
     return column.means[slot];
   }
 
@@ -237,7 +256,9 @@ class ScoreMatrix {
     let best = null;
     let runnerUp = null;
     for (const entry of this.order) {
-      const pick = { ...entry, score: this.columns.get(entry.key).means[slot] };
+      const column = this.columns.get(entry.key);
+      this._ensure(column, slot);
+      const pick = { ...entry, score: column.means[slot] };
       if (!best || pick.score > best.score) {
         runnerUp = best;
         best = pick;
@@ -252,6 +273,24 @@ class ScoreMatrix {
     };
     this.picks.set(id, result);
     return result;
+  }
+
+  isWarm() {
+    return this.warm;
+  }
+
+  warmStep(overDeadline) {
+    if (this.warm) return true;
+    const columns = [...this.columns.values()];
+    while (this.warmCursor < this.nextSlot) {
+      const slot = this.warmCursor;
+      this.warmCursor += 1;
+      if (this.embeddings[slot] == null) continue;
+      for (const column of columns) this._ensure(column, slot);
+      if (overDeadline()) return false;
+    }
+    this.warm = true;
+    return true;
   }
 
   scores() {

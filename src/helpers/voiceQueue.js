@@ -758,7 +758,7 @@ function queueFor(person, ctx = {}) {
   ).map((item) => item.card);
 }
 
-function usefulCounts(people, ctx = {}) {
+function usefulCountsSteps(people, ctx = {}) {
   const shared = sharedEnv(ctx);
   const envs = (people || []).map((person) => personEnv(person, shared, ctx));
   const counts = new Map();
@@ -770,21 +770,32 @@ function usefulCounts(people, ctx = {}) {
     counts.set(env.person.key, count);
   }
   const voiced = envs.filter((env) => env.hasVoice);
-  if (voiced.length === 0) return counts;
-  for (const note of shared.notes) {
-    for (const view of viewsFor(note, shared)) {
-      const voiceprint = shared.voiceprintsByLine.get(view.id);
-      const score = shared.scores.get(view.id);
-      if (!voiceprint || !score?.best) continue;
-      let useful;
-      for (const env of voiced) {
-        if (!tierCandidate(view, env)) continue;
-        if (useful === undefined) useful = usefulnessOf(view, shared).useful;
-        if (useful) counts.set(env.person.key, counts.get(env.person.key) + 1);
+  const notes = voiced.length === 0 ? [] : shared.notes;
+  let index = 0;
+  return {
+    counts,
+    done: () => index >= notes.length,
+    step() {
+      const note = notes[index++];
+      for (const view of viewsFor(note, shared)) {
+        const voiceprint = shared.voiceprintsByLine.get(view.id);
+        const score = shared.scores.get(view.id);
+        if (!voiceprint || !score?.best) continue;
+        let useful;
+        for (const env of voiced) {
+          if (!tierCandidate(view, env)) continue;
+          if (useful === undefined) useful = usefulnessOf(view, shared).useful;
+          if (useful) counts.set(env.person.key, counts.get(env.person.key) + 1);
+        }
       }
-    }
-  }
-  return counts;
+    },
+  };
+}
+
+function usefulCounts(people, ctx = {}) {
+  const counting = usefulCountsSteps(people, ctx);
+  while (!counting.done()) counting.step();
+  return counting.counts;
 }
 
 module.exports = {
@@ -806,5 +817,6 @@ module.exports = {
   scoreLines,
   spreadRuns,
   usefulCounts,
+  usefulCountsSteps,
   viewUsefulness,
 };

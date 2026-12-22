@@ -9,8 +9,14 @@ const {
 } = require("./peopleDirectory");
 const { PeopleContext } = require("./peopleContext");
 const { cosine, toFloat32 } = require("./voiceMatcher");
-const { queueFor, usefulCounts } = require("./voiceQueue");
-const { bucketForLines, groupMismatches, groupVoices, lineHints } = require("./voiceGroups");
+const { queueFor, usefulCounts, usefulCountsSteps } = require("./voiceQueue");
+const {
+  analyseNote,
+  bucketForLines,
+  groupMismatches,
+  groupVoices,
+  lineHints,
+} = require("./voiceGroups");
 const {
   lineEpochRange,
   manifestForLine,
@@ -21,6 +27,9 @@ const {
 const LINE_MARGIN_MS = 250;
 const MAX_LINE_AUDIO_MS = 60000;
 const UNDO_LIMIT = 20;
+const SLICE_MS = 8;
+
+const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 const YOU = "You";
 
 const sameName = (a, b) =>
@@ -129,6 +138,136 @@ class PeopleService {
     this._manifestsStale = true;
     this._builder = null;
     this._undo = [];
+    this._stopped = false;
+    this._preparing = null;
+    this._warming = null;
+    this._generation = 0;
+  }
+
+  stop() {
+    this._stopped = true;
+  }
+
+  _slicer() {
+    let started = performance.now();
+    return {
+      overDeadline: () => performance.now() - started > SLICE_MS,
+      pause: async () => {
+        if (performance.now() - started > SLICE_MS) {
+          await nextTurn();
+          started = performance.now();
+        }
+        return !this._stopped;
+      },
+      yield: async () => {
+        await nextTurn();
+        started = performance.now();
+        return !this._stopped;
+      },
+    };
+  }
+
+  _fresh(ctx) {
+    return (
+      ctx === this._cache &&
+      !this._dirty &&
+      ctx.stamp === this._changeStamp() &&
+      ctx.retentionDays === this.getRetentionDays()
+    );
+  }
+
+  prepared() {
+    if (this._cache && this._fresh(this._cache)) return Promise.resolve(!this._stopped);
+    this._preparing ??= (async () => {
+      try {
+        await nextTurn();
+        const slicer = this._slicer();
+        if (!(await this._ensureBuilder().prepare(slicer))) return false;
+        if (!(await slicer.yield())) return false;
+        if (this._cache && this._fresh(this._cache)) return true;
+        const job = this._beginRefresh();
+        let step = job.steps.next();
+        while (!step.done) {
+          if (!(await slicer.yield())) return false;
+          if (job.generation !== this._generation) return !this._stopped;
+          step = job.steps.next();
+        }
+        this._install(job, step.value);
+        return slicer.yield();
+      } finally {
+        this._preparing = null;
+      }
+    })();
+    return this._preparing;
+  }
+
+  ready() {
+    this._warming ??= (async () => {
+      try {
+        while (await this.prepared()) {
+          const ctx = this._cache;
+          if (this._fresh(ctx) && (ctx.warm || (await this._warm(ctx)))) return true;
+        }
+        return false;
+      } finally {
+        this._warming = null;
+      }
+    })();
+    return this._warming;
+  }
+
+  async _warm(ctx) {
+    const slicer = this._slicer();
+    const matrix = this._builder.matrix;
+    while (!matrix.warmStep(slicer.overDeadline)) {
+      if (!(await slicer.yield()) || !this._fresh(ctx)) return false;
+    }
+    for (const note of ctx.queue.notes) {
+      ctx.queue.viewsOf(note);
+      analyseNote(note, ctx.queue);
+      if (!(await slicer.pause()) || !this._fresh(ctx)) return false;
+    }
+    if (!(await slicer.yield())) return false;
+    ctx.warm = this._fresh(ctx);
+    return ctx.warm;
+  }
+
+  async counted() {
+    while (await this.ready()) {
+      const ctx = this._cache;
+      if (!this._fresh(ctx)) continue;
+      const key = this._recordingKey(ctx);
+      if (ctx.counts.has(key)) return true;
+      ctx.counting ??= this._count(ctx, key).finally(() => {
+        ctx.counting = null;
+      });
+      await ctx.counting;
+    }
+    return false;
+  }
+
+  async _count(ctx, key) {
+    const slicer = this._slicer();
+    const counting = usefulCountsSteps(ctx.people, ctx.queue);
+    while (!counting.done()) {
+      counting.step();
+      if (!(await slicer.pause()) || !this._fresh(ctx)) return;
+    }
+    ctx.counts.set(key, counting.counts);
+    await slicer.yield();
+  }
+
+  _ensureBuilder() {
+    if (!this._builder || this._builder.db !== this.db) {
+      this._builder = new PeopleContext({
+        db: this.db,
+        voice: this.voice,
+        recordings: this.recordings,
+        similarity: this.similarity,
+      });
+      this._manifestsStale = true;
+    }
+    return this._builder;
   }
 
   get db() {
@@ -153,39 +292,43 @@ class PeopleService {
   }
 
   _context() {
-    const stamp = this._changeStamp();
+    if (this._cache && this._fresh(this._cache)) return this._cache;
+    const job = this._beginRefresh();
+    let step = job.steps.next();
+    while (!step.done) step = job.steps.next();
+    return this._install(job, step.value);
+  }
+
+  _beginRefresh() {
+    this._ensureBuilder();
     const retentionDays = this.getRetentionDays();
-    if (
-      this._cache &&
-      !this._dirty &&
-      this._cache.stamp === stamp &&
-      this._cache.retentionDays === retentionDays
-    ) {
-      return this._cache;
-    }
-    if (!this._builder || this._builder.db !== this.db) {
-      this._builder = new PeopleContext({
-        db: this.db,
-        voice: this.voice,
-        recordings: this.recordings,
-        similarity: this.similarity,
-      });
-      this._manifestsStale = true;
-    }
-    const reloadManifests = this._manifestsStale;
-    this._manifestsStale = false;
     this._dirty = false;
-    this._cache = {
-      stamp,
+    this._generation += 1;
+    return {
+      generation: this._generation,
+      stamp: this._changeStamp(),
       retentionDays,
+      steps: this._builder.refreshSteps({
+        retentionDays,
+        reloadManifests: () => {
+          const reload = this._manifestsStale;
+          this._manifestsStale = false;
+          return reload;
+        },
+        isNoteRecording: (noteId) => this.isNoteRecording(noteId),
+      }),
+    };
+  }
+
+  _install(job, result) {
+    if (job.generation !== this._generation) return this._cache;
+    this._cache = {
+      stamp: job.stamp,
+      retentionDays: job.retentionDays,
       queues: new Map(),
       mismatches: new Map(),
       counts: new Map(),
-      ...this._builder.refresh({
-        retentionDays,
-        reloadManifests,
-        isNoteRecording: (noteId) => this.isNoteRecording(noteId),
-      }),
+      ...result,
     };
     return this._cache;
   }
@@ -232,6 +375,37 @@ class PeopleService {
       lastMetAt: person.lastMetAt,
       suggestionCount,
     };
+  }
+
+  async listWhenReady() {
+    await this.counted();
+    return this.list();
+  }
+
+  async getWhenReady(key, options = {}) {
+    await this.ready();
+    const recentGroupKeys = Array.isArray(options.recentGroupKeys)
+      ? options.recentGroupKeys.filter((groupKey) => typeof groupKey === "string")
+      : [];
+    const ctx = this._context();
+    const person = ctx.people.find((entry) => entry.key === key);
+    if (person) {
+      this._queue(ctx, person, recentGroupKeys);
+      await nextTurn();
+      this._mismatches(this._context(), person);
+      await nextTurn();
+    }
+    return this.get(key, options);
+  }
+
+  async lineHintsWhenReady(noteId) {
+    await this.prepared();
+    return this.lineHints(noteId);
+  }
+
+  async groupVoicesWhenReady(noteId, namedName) {
+    await this.prepared();
+    return this.groupVoices(noteId, namedName);
   }
 
   list() {

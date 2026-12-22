@@ -203,4 +203,8 @@ function bucketForLines(noteId, lineKeys, ctx = {}) {
   );
 }
 
-module.exports = { bucketForLines, groupMismatches, groupVoices, lineHints };
+function analyseNote(note, ctx = {}) {
+  return analyse(prepareNote(note), ctx);
+}
+
+module.exports = { analyseNote, bucketForLines, groupMismatches, groupVoices, lineHints };

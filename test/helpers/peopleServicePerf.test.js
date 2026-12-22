@@ -182,37 +182,83 @@ function buildLibrary(t) {
 }
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const round = (value) => Math.round(value);
+
+function cpuMs() {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
+
+function watchEventLoop() {
+  let last = cpuMs();
+  let longest = 0;
+  let running = true;
+  const tick = () => {
+    const now = cpuMs();
+    longest = Math.max(longest, now - last);
+    last = now;
+    if (running) setImmediate(tick);
+  };
+  setImmediate(tick);
+  return () => {
+    running = false;
+    return Math.max(longest, cpuMs() - last);
+  };
+}
+
+const filledCells = (matrix) =>
+  [...matrix.columns.values()].reduce(
+    (sum, column) => sum + column.filled.reduce((count, cell) => count + cell, 0),
+    0
+  );
+
+test("the first line hints, list and get never hold the event loop for 50 ms", async (t) => {
+  const { service, profileIds } = buildLibrary(t);
+  const stopWatching = watchEventLoop();
+  const started = performance.now();
+  const hints = await service.lineHintsWhenReady(5);
+  const matrix = service._builder.matrix;
+  const hintsAt = performance.now() - started;
+  assert.ok(filledCells(matrix) <= LINES_PER_NOTE * matrix.columns.size);
+  const person = await service.getWhenReady(`p:${profileIds[3]}`);
+  const people = await service.listWhenReady();
+  const warmAt = performance.now() - started;
+  const longest = stopWatching();
+  assert.ok(hints.length > 0);
+  assert.ok(people.length >= PEOPLE);
+  assert.ok(person.suggestions.length > 0);
+  assert.equal(filledCells(matrix), NOTES * LINES_PER_NOTE * matrix.columns.size);
+  t.diagnostic(
+    `line hints after ${round(hintsAt)} ms, list and get after ${round(warmAt)} ms; longest blocking slice ${round(longest)} ms of CPU`
+  );
+  assert.ok(longest < 50, `longest blocking slice ${longest} ms`);
+});
 
 test("one answer's rescore on a 30k-line library stays under 200 ms", async (t) => {
   const { service, voiceClips, profileIds } = buildLibrary(t);
   const key = `p:${profileIds[3]}`;
-  let started = performance.now();
-  let person = service.get(key);
-  const cold = performance.now() - started;
-  started = performance.now();
-  service.list();
-  const coldList = performance.now() - started;
+  let person = await service.getWhenReady(key);
+  await service.listWhenReady();
+  const stopWatching = watchEventLoop();
   const incremental = [];
   const lists = [];
   for (let round = 0; round < 7; round++) {
     const card = person.suggestions.find((entry) => entry.kind === "line");
     assert.ok(card, "the queue offers a line");
-    started = performance.now();
+    let started = performance.now();
     await service.answer({ key, suggestion: card, answer: round % 3 === 2 ? "not" : "yes" });
-    person = service.get(key);
+    person = await service.getWhenReady(key);
     incremental.push(performance.now() - started);
     started = performance.now();
-    service.list();
+    await service.listWhenReady();
     lists.push(performance.now() - started);
     await voiceClips.whenIdle();
   }
-  const round = (value) => Math.round(value);
+  const longest = stopWatching();
   t.diagnostic(
-    `cold get ${round(cold)} ms, cold list ${round(coldList)} ms; answer → get ${incremental
-      .map(round)
-      .join(", ")} ms (median ${round(median(incremental))}); list after answer ${lists
-      .map(round)
-      .join(", ")} ms`
+    `answer → get ${incremental.map(round).join(", ")} ms (median ${round(
+      median(incremental)
+    )}); list after answer ${lists.map(round).join(", ")} ms; longest blocking slice ${round(longest)} ms of CPU`
   );
   assert.ok(median(incremental) < 200, `median answer → get ${median(incremental)} ms`);
 });

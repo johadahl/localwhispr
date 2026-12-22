@@ -704,6 +704,53 @@ test("the context is refreshed once until something changes", { skip }, async (t
   assert.equal(fetched, 3);
 });
 
+test("ready() and counted() warm the whole context off the event loop", { skip }, async (t) => {
+  const fixture = await setupVoices(t);
+  const { service, ingvarId } = fixture;
+  assert.equal(await service.counted(), true);
+  const matrix = service._builder.matrix;
+  assert.equal(matrix.isWarm(), true);
+  const cached = service._cache;
+  service.list();
+  service.get(`p:${ingvarId}`);
+  assert.equal(service._cache, cached);
+  sameAsFresh(fixture);
+});
+
+test("a change during the warm starts it again on the new data", { skip }, async (t) => {
+  const fixture = await setupVoices(t);
+  const { service, ingvarId, database } = fixture;
+  let builds = 0;
+  const voiceStates = database.voice.voiceStates.bind(database.voice);
+  database.voice.voiceStates = (version) => {
+    builds += 1;
+    if (builds === 1) {
+      addVoiceprint(fixture, 14.2, mix(0, 1, 0.1));
+      service.invalidate();
+    }
+    return voiceStates(version);
+  };
+  assert.equal(await service.ready(), true);
+  assert.equal(builds, 2);
+  assert.ok(cardAt(service.get(`p:${ingvarId}`), 14.2));
+  assert.equal(builds, 2);
+  sameAsFresh(fixture);
+});
+
+test("stop() ends a warm that is still running", { skip }, async (t) => {
+  const fixture = await setupVoices(t);
+  const { service, database } = fixture;
+  const voiceStates = database.voice.voiceStates.bind(database.voice);
+  database.voice.voiceStates = (version) => {
+    service.stop();
+    return voiceStates(version);
+  };
+  assert.equal(await service.ready(), false);
+  assert.equal(service._cache, null);
+  assert.equal(await service.ready(), false);
+  assert.equal(await service.counted(), false);
+});
+
 function sameAsFresh(fixture) {
   const { service, database, voiceClips } = fixture;
   const fresh = new PeopleService({

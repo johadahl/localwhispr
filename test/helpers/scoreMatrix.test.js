@@ -194,3 +194,112 @@ test("spreadRuns is not quadratic", () => {
   assert.equal(spreadRuns(items).length, items.length);
   assert.ok(performance.now() - started < 1000);
 });
+
+function countingSimilarity() {
+  const calls = { n: 0 };
+  const similarity = (a, b) => {
+    calls.n += 1;
+    return cosine(a, b);
+  };
+  return { calls, similarity };
+}
+
+function warmAll(matrix) {
+  let steps = 0;
+  while (!matrix.warmStep(() => false)) steps += 1;
+  return steps;
+}
+
+function cells(matrix) {
+  const out = {};
+  for (const [id, slot] of matrix.slots) {
+    for (const [key, column] of matrix.columns) {
+      const base = slot * 3;
+      out[`${id}|${key}`] = {
+        count: column.counts[slot],
+        top: [...column.top.slice(base, base + column.counts[slot])],
+        ordinals: [...column.ordinals.slice(base, base + column.counts[slot])],
+        mean: column.means[slot],
+      };
+    }
+  }
+  return out;
+}
+
+test("a matrix scores nothing until asked, and one line costs one row", () => {
+  const { voiceprints, people } = library(random(3));
+  const { calls, similarity } = countingSimilarity();
+  const matrix = new ScoreMatrix({ similarity }).sync({
+    lines: linesOf(voiceprints),
+    voices: matrixVoices(people),
+  });
+  assert.equal(calls.n, 0);
+  assert.equal(matrix.isWarm(), false);
+  matrix.pick("1|l0");
+  const clipCount = people.reduce((sum, person) => sum + person.clipEmbeddings.length, 0);
+  assert.equal(calls.n, clipCount);
+  matrix.pick("1|l0");
+  matrix.score("1|l0", "p:1");
+  assert.equal(calls.n, clipCount);
+});
+
+test("warmStep stops at its deadline and picks up where it stopped", () => {
+  const { voiceprints, people } = library(random(4));
+  const matrix = new ScoreMatrix().sync({
+    lines: linesOf(voiceprints),
+    voices: matrixVoices(people),
+  });
+  let budget = 3;
+  assert.equal(
+    matrix.warmStep(() => --budget < 0),
+    false
+  );
+  assert.ok(warmAll(matrix) >= 0);
+  assert.equal(matrix.isWarm(), true);
+  assertSameAsFull(matrix, voiceprints, people);
+});
+
+test("lazy fill with a full warm gives the same matrix as filling every change at once", () => {
+  const next = random(13);
+  const { voiceprints, people, nextClipId } = library(next, { lines: 60 });
+  const lazy = new ScoreMatrix();
+  const eager = new ScoreMatrix();
+  const syncBoth = () => {
+    const state = { lines: linesOf(voiceprints), voices: matrixVoices(people) };
+    lazy.sync(state);
+    eager.sync(state);
+    warmAll(eager);
+  };
+  syncBoth();
+  for (let round = 0; round < 60; round++) {
+    const roll = next();
+    const person = people[Math.floor(next() * people.length)];
+    if (roll < 0.3) {
+      person.clipIds.push(nextClipId());
+      person.clipEmbeddings.push(vectorFrom(next));
+    } else if (roll < 0.5 && person.clipIds.length > 0) {
+      const at = Math.floor(next() * person.clipIds.length);
+      person.clipIds.splice(at, 1);
+      person.clipEmbeddings.splice(at, 1);
+    } else if (roll < 0.65) {
+      voiceprints.push({ noteId: 9, lineKey: `n${round}`, embedding: vectorFrom(next) });
+    } else if (roll < 0.75 && voiceprints.length > 1) {
+      voiceprints.splice(Math.floor(next() * voiceprints.length), 1);
+    } else if (roll < 0.8) {
+      people.push({
+        key: `q:${round}`,
+        profileId: 100 + round,
+        name: `Q${round}`,
+        clipIds: [nextClipId()],
+        clipEmbeddings: [vectorFrom(next)],
+      });
+    }
+    syncBoth();
+    const some = voiceprints[Math.floor(next() * voiceprints.length)];
+    lazy.pick(`${some.noteId}|${some.lineKey}`);
+    if (next() < 0.2) lazy.warmStep(() => next() < 0.3);
+  }
+  warmAll(lazy);
+  assert.deepEqual(cells(lazy), cells(eager));
+  assertSameAsFull(lazy, voiceprints, people);
+});

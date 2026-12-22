@@ -652,9 +652,10 @@ class IPCHandlers {
     this._setupTextEditMonitor();
     this._setupRetentionCleanup();
     this._voiceStartupTimer = setTimeout(() => {
-      void this._recoverMeetingRecordings().then(() =>
-        this.voiceClips.rebuildEmbeddings().catch(() => {})
-      );
+      void this._recoverMeetingRecordings()
+        .then(() => this.voiceClips.rebuildEmbeddings().catch(() => {}))
+        .then(() => this.peopleService.ready())
+        .catch(() => {});
     }, 20000);
     this._voiceStartupTimer.unref?.();
     // Warm the default microphone lookup before the first hotkey press.
@@ -14440,9 +14441,12 @@ class IPCHandlers {
         }
       });
 
-    peopleCall("people-list", () => ({ success: true, people: this.peopleService.list() }));
-    peopleCall("people-get", (_event, key, options) => {
-      const person = this.peopleService.get(
+    peopleCall("people-list", async () => ({
+      success: true,
+      people: await this.peopleService.listWhenReady(),
+    }));
+    peopleCall("people-get", async (_event, key, options) => {
+      const person = await this.peopleService.getWhenReady(
         String(key || ""),
         options && typeof options === "object" ? options : {}
       );
@@ -14462,9 +14466,9 @@ class IPCHandlers {
       }
       return result;
     });
-    peopleCall("people-group-voices", (_event, noteId, namedName) => ({
+    peopleCall("people-group-voices", async (_event, noteId, namedName) => ({
       success: true,
-      group: this.peopleService.groupVoices(Number(noteId), String(namedName ?? "")),
+      group: await this.peopleService.groupVoicesWhenReady(Number(noteId), String(namedName ?? "")),
     }));
     peopleCall("people-move-lines", (_event, request = {}) => {
       const result = this.peopleService.moveLines({
@@ -14477,9 +14481,9 @@ class IPCHandlers {
       }
       return result;
     });
-    peopleCall("people-line-hints", (_event, noteId) => ({
+    peopleCall("people-line-hints", async (_event, noteId) => ({
       success: true,
-      hints: this.peopleService.lineHints(Number(noteId)),
+      hints: await this.peopleService.lineHintsWhenReady(Number(noteId)),
     }));
     peopleCall("people-clip-audio", (_event, clipId) => {
       const clip = this.peopleService.readClip(Number(clipId));

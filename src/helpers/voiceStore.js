@@ -291,12 +291,12 @@ class VoiceStore {
     return `${row.n}|${row.top}|${row.total}`;
   }
 
-  lineVoiceprintRows(version) {
+  lineVoiceprintRows(version, { after = 0, limit = -1 } = {}) {
     return this.db
       .prepare(
-        "SELECT rowid AS rowid, note_id, recording_id, line_key, source, start_ms, end_ms, words, speech_ms FROM line_voiceprints WHERE embedding_version = ? AND length(embedding) > 0 ORDER BY rowid"
+        "SELECT rowid AS rowid, note_id, recording_id, line_key, source, start_ms, end_ms, words, speech_ms FROM line_voiceprints WHERE embedding_version = ? AND length(embedding) > 0 AND rowid > ? ORDER BY rowid LIMIT ?"
       )
-      .all(version);
+      .all(version, after, limit);
   }
 
   lineVoiceprintEmbeddings(rowids) {
