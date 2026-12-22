@@ -92,6 +92,7 @@ const detail = (overrides) => ({
   ],
   clips: [],
   suggestions: [],
+  groupMismatches: [],
   ...overrides,
 });
 
@@ -180,7 +181,39 @@ test("suggestions come three at a time with a way to see more", async () => {
   assert.equal(html.split("Suggested line").length - 1, 3);
   assert.ok(html.includes("Show 2 more"));
   assert.equal(html.split("It&#x27;s Tomas").length - 1, 3);
-  assert.ok(html.includes("unsure match"));
+  assert.ok(html.includes("might be Tomas"));
+});
+
+test("the to-review badge counts what the sidebar counts", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const html = renderStatic(PersonDetail, {
+    person: detail({
+      suggestions: [1, 2, 3, 4, 5].map((i) => suggestion(i, { useful: i <= 3 })),
+      suggestionCount: 3,
+    }),
+    people: [summary()],
+    onAnswer: async () => {},
+    onRemoveClip: () => {},
+    onDelete: () => {},
+    onMerge: () => {},
+    onOpenNote: () => {},
+  });
+  assert.ok(html.includes("3 to review"));
+  assert.ok(!html.includes("5 to review"));
+});
+
+test("a clip card plays its clip, a line card its line", async () => {
+  const { cardAudioSource } = await import("../../src/hooks/useLineAudio.ts");
+  assert.equal(
+    cardAudioSource({ kind: "clip", clipId: 12, noteId: 4, line: line(5, "x") }).key,
+    "clip|12"
+  );
+  assert.equal(
+    cardAudioSource({ kind: "line", noteId: 4, line: { ...line(5, "x"), recordingId: "rec1" } })
+      .key,
+    "4|system|5|rec1"
+  );
 });
 
 test("someone with no voice is offered unnamed speakers from their meetings", async () => {
@@ -194,7 +227,13 @@ test("someone with no voice is offered unnamed speakers from their meetings", as
       email: "oskar@example.com",
       state: "none",
       suggestions: [
-        suggestion(1, { kind: "speaker", speakerId: "speaker_2", lineCount: 205, certainty: null }),
+        suggestion(1, {
+          kind: "sample",
+          tier: 0,
+          speakerId: "speaker_2",
+          lineCount: 205,
+          certainty: null,
+        }),
       ],
     }),
     people: [summary()],
@@ -209,4 +248,141 @@ test("someone with no voice is offered unnamed speakers from their meetings", as
   assert.ok(html.includes("205 lines from this speaker"));
   assert.ok(html.includes("Is any of them Oskar?"));
   assert.ok(!html.includes("More actions"));
+});
+
+const rowProps = {
+  people: [summary()],
+  onAnswer: async () => {},
+  onRemoveClip: () => {},
+  onDelete: () => {},
+  onMerge: () => {},
+  onOpenNote: () => {},
+};
+
+test('a mismatch row shows "named Charlotta, sounds like Ingvar"', async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const charlotta = { name: "Charlotta", profileId: 2, email: null, isSelf: false };
+  const html = renderStatic(PersonDetail, {
+    ...rowProps,
+    person: detail({
+      name: "Ingvar",
+      suggestions: [
+        suggestion(1, {
+          tier: 1,
+          named: { name: "Charlotta", profileId: 2 },
+          alternative: charlotta,
+        }),
+        suggestion(2, {
+          tier: 2,
+          named: null,
+          alternative: { name: "Filip", profileId: 3, email: null, isSelf: false },
+        }),
+        suggestion(3, { tier: 3, named: { name: "Ingvar", profileId: 1 }, alternative: null }),
+      ],
+    }),
+  });
+  assert.match(html, /class="[^"]*text-amber[^"]*"[^>]*>named Charlotta, sounds like Ingvar</);
+  assert.match(html, /class="[^"]*text-brand[^"]*"[^>]*>could be Ingvar or Filip</);
+  assert.match(html, /class="[^"]*text-secondary[^"]*"[^>]*>named Ingvar, not sure</);
+  assert.equal(html.split("It&#x27;s Ingvar").length - 1, 3);
+  assert.equal(html.split("It&#x27;s Charlotta").length - 1, 1);
+  assert.equal(html.split("It&#x27;s Filip").length - 1, 1);
+  assert.equal(html.split("Someone else").length - 1, 3);
+});
+
+test("an unverified clip is marked as such", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const clip = (id, verified) => ({
+    id,
+    noteId: 4,
+    noteTitle: "Weekly",
+    text: `Clip ${id}`,
+    source: "system",
+    durationMs: 4000,
+    createdAt: new Date(NOW).toISOString(),
+    verified,
+  });
+  const html = renderStatic(PersonDetail, {
+    ...rowProps,
+    person: detail({ clipCount: 2, clips: [clip(1, true), clip(2, false)] }),
+  });
+  assert.equal(html.split(">Unverified<").length - 1, 1);
+});
+
+const trainButton = (html) =>
+  html.match(/<button[^>]*>(?:(?!<\/button>).)*Train Tomas&#x27;s voice/)?.[0];
+
+test("the voice card shows progress toward Voice known and a Train button", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const props = {
+    people: [summary()],
+    onAnswer: async () => {},
+    onRemoveClip: () => {},
+    onDelete: () => {},
+    onMerge: () => {},
+    onOpenNote: () => {},
+  };
+  const learning = {
+    clipCount: 7,
+    clipMeetings: 1,
+    review: { right: 7, wrong: 1, lines: 8, meetings: 1, score: 7 / 8 },
+  };
+  const html = renderStatic(PersonDetail, {
+    ...props,
+    person: detail({ ...learning, suggestions: [suggestion(1, { useful: true })] }),
+  });
+  assert.ok(html.includes("Reviewed lines right"));
+  assert.ok(html.includes("7 of 10"));
+  assert.ok(html.includes("Meetings with clips"));
+  assert.ok(html.includes("1 of 3"));
+  assert.ok(html.includes("Needs clips from 2 more meetings"));
+  assert.ok(trainButton(html), "the Train button is there");
+  assert.ok(!/\sdisabled=""/.test(trainButton(html)), "a useful card enables it");
+
+  const fillersOnly = renderStatic(PersonDetail, {
+    ...props,
+    person: detail({ ...learning, suggestions: [suggestion(1, { useful: false })] }),
+  });
+  assert.ok(/\sdisabled=""/.test(trainButton(fillersOnly)), "fillers alone leave it disabled");
+});
+
+test("the right bar counts against every reviewed line once there are more than 10", async () => {
+  const { rightPart } = await import("../../src/components/people/voiceProgress.ts");
+  assert.deepEqual(rightPart({ right: 7, lines: 8 }), { value: 7, target: 10, fraction: 0.7 });
+  assert.deepEqual(rightPart({ right: 12, lines: 20 }), { value: 12, target: 20, fraction: 0.6 });
+  assert.deepEqual(rightPart(null), { value: 0, target: 10, fraction: 0 });
+});
+
+test("the progress bars are labelled progressbars", async () => {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  const html = renderStatic(PersonDetail, {
+    people: [summary()],
+    onAnswer: async () => {},
+    onRemoveClip: () => {},
+    onDelete: () => {},
+    onMerge: () => {},
+    onOpenNote: () => {},
+    person: detail({
+      clipCount: 7,
+      clipMeetings: 1,
+      review: { right: 12, wrong: 8, lines: 20, meetings: 2, score: 0.6 },
+    }),
+  });
+  assert.ok(html.includes("12 of 20"));
+  const bars = html.match(/<div[^>]*role="progressbar"[^>]*>/g) ?? [];
+  assert.equal(bars.length, 2);
+  assert.ok(bars[0].includes('aria-valuenow="12"') && bars[0].includes('aria-valuemax="20"'));
+  assert.ok(bars[0].includes('aria-label="Reviewed lines right"'));
+  assert.ok(bars[1].includes('aria-valuenow="1"') && bars[1].includes('aria-valuemax="3"'));
+});
+
+test("the voice targets mirror the rule main applies", async () => {
+  const main = require("../../src/helpers/voiceMatcher.js");
+  const renderer = await import("../../src/components/people/voiceProgress.ts");
+  assert.equal(renderer.CONFIDENT_MIN_LINES, main.CONFIDENT_MIN_LINES);
+  assert.equal(renderer.CONFIDENT_MIN_MEETINGS, main.CONFIDENT_MIN_MEETINGS);
 });

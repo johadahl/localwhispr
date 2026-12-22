@@ -59,6 +59,11 @@ export function VoiceClipList({ clips, onRemove }: VoiceClipListProps) {
                   {clip.text}
                 </p>
                 <p className="truncate text-[11px] text-tertiary">
+                  {!clip.verified && (
+                    <span className="me-1.5 rounded-full bg-amber-surface px-1.5 py-px text-[10px] font-medium text-amber">
+                      {t("people.training.unverified")}
+                    </span>
+                  )}
                   {[
                     clip.noteTitle,
                     formatShortDate(clip.createdAt, i18n.language),

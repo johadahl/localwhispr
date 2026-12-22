@@ -72,6 +72,15 @@ test("hasClipFor finds an overlapping clip from the same recording track", (t) =
   assert.equal(store.hasClipFor(profileId, 1, "rec-1", "mic", 1000, 4000), false);
 });
 
+test("hasClipFor with origin ignores clips cut by naming a group", (t) => {
+  const { store, profileId } = setup(t);
+  store.addClip(clip(profileId, vec(1, 0, 0, 0), { startMs: 0, endMs: 5000, origin: "speaker" }));
+  assert.equal(store.hasClipFor(null, 1, "rec-1", "system", 0, 5000, { origin: "line" }), false);
+  assert.equal(store.hasClipFor(null, 1, "rec-1", "system", 0, 5000), true);
+  store.addClip(clip(profileId, vec(0, 1, 0, 0), { startMs: 6000, endMs: 9000, origin: "line" }));
+  assert.equal(store.hasClipFor(null, 1, "rec-1", "system", 6000, 9000, { origin: "line" }), true);
+});
+
 test("deleting a person's voice data removes clips, rejections and queued confirmations", (t) => {
   const { store, profileId } = setup(t);
   store.addClip(clip(profileId, vec(1, 0, 0, 0)));
@@ -174,4 +183,95 @@ test("moving voice data follows a merge into another person", (t) => {
   store.moveProfileData(otherId, profileId);
   assert.equal(store.listClips(profileId).length, 1);
   assert.equal(store.reviewsFor(profileId).length, 1);
+});
+
+const lineprint = (extra = {}) => ({
+  noteId: 1,
+  recordingId: "rec-1",
+  lineKey: "system|1000",
+  source: "system",
+  startMs: 1000,
+  endMs: 4000,
+  words: 8,
+  speechMs: 2800,
+  embedding: vec(1, 0, 0, 0),
+  version: VERSION,
+  ...extra,
+});
+
+test("upsert then read returns the vector", (t) => {
+  const { store } = setup(t);
+  store.upsertLineVoiceprint(lineprint());
+  store.upsertLineVoiceprint(lineprint({ embedding: vec(0, 0, 1, 0), words: 9 }));
+  const rows = store.lineVoiceprints(VERSION);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].words, 9);
+  assert.equal(rows[0].lineKey, "system|1000");
+  assert.ok(rows[0].embedding instanceof Float32Array);
+  assert.deepEqual(Array.from(rows[0].embedding), [0, 0, 1, 0]);
+  assert.equal(store.lineVoiceprints(VERSION + 1).length, 0);
+});
+
+test("voiceprintedLineKeys is per recording and version", (t) => {
+  const { store } = setup(t);
+  store.upsertLineVoiceprint(lineprint());
+  store.upsertLineVoiceprint(lineprint({ lineKey: "mic|2000", source: "mic" }));
+  store.upsertLineVoiceprint(lineprint({ recordingId: "rec-2", lineKey: "other" }));
+  store.upsertLineVoiceprint(lineprint({ lineKey: "old", version: VERSION - 1 }));
+  assert.deepEqual(
+    [...store.voiceprintedLineKeys(1, "rec-1", VERSION)].sort(),
+    ["mic|2000", "system|1000"]
+  );
+  assert.deepEqual([...store.voiceprintedLineKeys(1, "rec-2", VERSION)], ["other"]);
+});
+
+test("deleteLineVoiceprints keepRecordingIds removes the rest", (t) => {
+  const { store } = setup(t);
+  store.upsertLineVoiceprint(lineprint());
+  store.upsertLineVoiceprint(lineprint({ recordingId: "rec-2" }));
+  store.upsertLineVoiceprint(lineprint({ noteId: 2, recordingId: "rec-3" }));
+  assert.equal(store.deleteLineVoiceprints(), 0);
+  assert.equal(store.lineVoiceprints(VERSION).length, 3);
+  assert.equal(store.deleteLineVoiceprints({ noteId: 1, keepRecordingIds: ["rec-1"] }), 1);
+  assert.equal(store.lineVoiceprints(VERSION).length, 2);
+  assert.equal(store.deleteLineVoiceprints({ keepRecordingIds: ["rec-1"] }), 1);
+  assert.equal(store.lineVoiceprints(VERSION).length, 1);
+  assert.equal(store.deleteLineVoiceprints({ keepRecordingIds: [] }), 1);
+  assert.equal(store.lineVoiceprints(VERSION).length, 0);
+  store.upsertLineVoiceprint(lineprint());
+  store.upsertLineVoiceprint(lineprint({ recordingId: "rec-2" }));
+  assert.equal(store.deleteLineVoiceprints({ noteId: 1, recordingId: "rec-2" }), 1);
+  assert.equal(store.deleteLineVoiceprints({ keepRecordingIds: [] }), 1);
+});
+
+test("unverifiedClips lists speaker-origin clips until verified", (t) => {
+  const { store, profileId } = setup(t);
+  const spoken = store.addClip(clip(profileId, vec(1, 0, 0, 0), { origin: "speaker" }));
+  store.addClip(clip(profileId, vec(1, 0, 0, 0), { origin: "line", startMs: 9000, endMs: 12000 }));
+  assert.deepEqual(
+    store.unverifiedClips().map((c) => c.id),
+    [spoken.id]
+  );
+  assert.equal(store.unverifiedClips(profileId).length, 1);
+  assert.equal(store.unverifiedClips(profileId + 1).length, 0);
+  store.verifyClip(spoken.id);
+  assert.equal(store.getClip(spoken.id).verified, 1);
+  assert.equal(store.unverifiedClips().length, 0);
+});
+
+test("verifyClip with another profile moves the clip", (t) => {
+  const { raw, store, profileId } = setup(t);
+  const otherId = Number(
+    raw
+      .prepare(
+        "INSERT INTO speaker_profiles (display_name, embedding, embedding_version) VALUES ('Other', ?, 3)"
+      )
+      .run(vec(0, 1, 0, 0)).lastInsertRowid
+  );
+  const spoken = store.addClip(clip(profileId, vec(1, 0, 0, 0), { origin: "speaker" }));
+  store.verifyClip(spoken.id, { profileId: otherId });
+  const moved = store.getClip(spoken.id);
+  assert.equal(moved.profile_id, otherId);
+  assert.equal(moved.verified, 1);
+  assert.equal(store.listClips(profileId).length, 0);
 });

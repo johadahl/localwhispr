@@ -5,10 +5,15 @@ import { cn } from "../lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { SpeakerPicker } from "../notes/MeetingSpeakerControls";
 import { VoicePlayer } from "./VoicePlayer";
-import { formatDay } from "./peopleFormat";
-import { formatClock, lineAudioSource } from "../../hooks/useLineAudio";
+import {
+  alternativeAnswer,
+  cardReason,
+  formatDay,
+  pickedPerson,
+  speakerPickerChoices,
+} from "./peopleFormat";
+import { cardAudioSource, formatClock } from "../../hooks/useLineAudio";
 import { getSpeakerNumber } from "../../utils/speakerRoster";
-import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
 import type {
   PersonDetail,
   PersonSummary,
@@ -49,9 +54,9 @@ export function SuggestedClips({ person, people, onAnswer }: SuggestedClipsProps
         <h3 className="text-xs font-medium uppercase tracking-wide text-secondary">
           {t("people.suggestions.title")}
         </h3>
-        {suggestions.length > 0 && (
+        {person.suggestionCount > 0 && (
           <span className="rounded-full bg-brand-solid px-2 py-0.5 text-[10px] font-medium text-on-solid">
-            {t("people.suggestions.toReview", { count: suggestions.length })}
+            {t("people.suggestions.toReview", { count: person.suggestionCount })}
           </span>
         )}
       </div>
@@ -105,34 +110,13 @@ function SuggestionRow({
   const [busy, setBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const youLabel = t("notes.speaker.you");
-  const source = useMemo(
-    () => lineAudioSource(suggestion.noteId, suggestion.line, null),
-    [suggestion.noteId, suggestion.line]
-  );
+  const source = useMemo(() => cardAudioSource(suggestion), [suggestion]);
 
-  const others = people.filter((entry) => entry.key !== person.key && !entry.isSelf);
-  const speakerProfiles = others
-    .filter((entry) => entry.profileId != null)
-    .map((entry) => ({
-      id: entry.profileId as number,
-      display_name: entry.name,
-      email: entry.email,
-    }));
-  const participants = others
-    .filter((entry) => entry.profileId == null && entry.email)
-    .map((entry) => ({ email: entry.email as string, displayName: entry.name }));
-  const selfPerson = people.find((entry) => entry.isSelf);
-  const pickerProfiles =
-    !person.isSelf && selfPerson
-      ? [
-          ...speakerProfiles,
-          {
-            id: selfPerson.profileId ?? undefined,
-            display_name: youLabel,
-            email: selfPerson.email,
-          },
-        ]
-      : speakerProfiles;
+  const { speakerProfiles: pickerProfiles, participants } = speakerPickerChoices(
+    person,
+    people,
+    youLabel
+  );
 
   const answer = async (value: VoiceSuggestionAnswer) => {
     setBusy(true);
@@ -144,15 +128,19 @@ function SuggestionRow({
     }
   };
 
+  const personName = person.isSelf ? youLabel : person.name;
+  const reason = cardReason(suggestion, youLabel);
+  const alternative = alternativeAnswer(suggestion);
+
   const speakerLabel =
-    suggestion.kind === "speaker" && suggestion.speakerId
+    suggestion.kind === "sample" && suggestion.speakerId
       ? t("notes.speaker.label", { n: getSpeakerNumber(suggestion.speakerId) })
       : null;
   const meta = [
     suggestion.noteTitle || t("people.untitledMeeting"),
     formatDay(suggestion.noteDate, i18n.language),
-    suggestion.kind === "speaker"
-      ? t("people.suggestions.speakerLines", { count: suggestion.lineCount ?? 1 })
+    suggestion.kind === "sample"
+      ? t("people.suggestions.speakerLines", { count: suggestion.lineCount })
       : formatClock(suggestion.durationMs),
   ].filter(Boolean);
 
@@ -170,15 +158,21 @@ function SuggestionRow({
         </p>
         <p className="text-[11px] text-tertiary">
           {meta.join(" · ")}
-          {suggestion.certainty != null && (
+          {reason.reason !== "sample" && (
             <>
               {" · "}
               <span
-                className={suggestion.certaintyLabel === "strong" ? "text-green" : "text-amber"}
+                dir="auto"
+                className={cn(
+                  reason.tone === "mismatch" && "text-amber",
+                  reason.tone === "close" && "text-brand",
+                  reason.tone === "plain" && "text-secondary"
+                )}
               >
-                {suggestion.certaintyLabel === "strong"
-                  ? t("people.suggestions.strongMatch")
-                  : t("people.suggestions.unsureMatch")}
+                {t(`people.suggestions.why.${reason.reason}`, {
+                  name: personName,
+                  other: reason.other,
+                })}
               </span>
             </>
           )}
@@ -198,6 +192,20 @@ function SuggestionRow({
               : t("people.suggestions.itsPerson", { name: person.name })}
           </span>
         </button>
+        {alternative && suggestion.alternative && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void answer(alternative)}
+            className="inline-flex items-center gap-1 rounded-md border border-default bg-surface-primary px-2.5 py-1 text-xs font-medium text-primary hover:bg-text-primary/5 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span dir="auto">
+              {suggestion.alternative.isSelf
+                ? t("people.suggestions.itsMe")
+                : t("people.suggestions.itsPerson", { name: suggestion.alternative.name })}
+            </span>
+          </button>
+        )}
         <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
           <PopoverTrigger asChild>
             <button
@@ -218,8 +226,8 @@ function SuggestionRow({
               <UserXmark size={13} className="shrink-0 text-secondary" />
               <span dir="auto">
                 {person.isSelf
-                  ? t("people.suggestions.notMe")
-                  : t("people.suggestions.notPerson", { name: person.name })}
+                  ? t("people.training.notSureSelf")
+                  : t("people.training.notSure", { name: person.name })}
               </span>
             </button>
             <SpeakerPicker
@@ -227,11 +235,7 @@ function SuggestionRow({
               participants={participants}
               self={person.isSelf ? "exclude" : "offer"}
               onSelectName={(name, email, profileId) =>
-                void answer(
-                  isYouSpeakerName(name, youLabel)
-                    ? { isSelf: true }
-                    : { name, email: email ?? null, profileId: profileId ?? null }
-                )
+                void answer(pickedPerson(name, email, profileId, youLabel))
               }
               t={t}
             />

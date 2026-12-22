@@ -4863,7 +4863,38 @@
     "meetingCount_other": "{{count}} meetings",
     "groups": {
       "known": "Voice known",
-      "noVoice": "No voice yet"
+      "noVoice": "No voice yet",
+      "banner_one": "{{count}} line named {{namedName}} in {{noteTitle}} sounds like {{name}}",
+      "banner_other": "{{count}} lines named {{namedName}} in {{noteTitle}} sound like {{name}}",
+      "bannerHint": "One name may cover more than one voice in that meeting.",
+      "reviewThem": "Review them",
+      "title": "Break up a voice group",
+      "heading": "Lines named {{name}}",
+      "headingIn": "Lines named {{name}} in {{noteTitle}}",
+      "summary_one": "{{count}} line named {{name}}, {{heard}} heard by you",
+      "summary_other": "{{count}} lines named {{name}}, {{heard}} heard by you",
+      "soundsLike": "Sounds like {{name}}",
+      "notSure": "Not sure",
+      "lines_one": "{{count}} line to check",
+      "lines_other": "{{count}} lines to check",
+      "answers": "you said yes to {{yes}} of {{total}} so far",
+      "notSureHint": "too close to call, or too short",
+      "matchesName": "Matches name",
+      "review": "Review",
+      "move_one": "Move {{count}} to {{name}}",
+      "move_other": "Move {{count}} to {{name}}",
+      "moveLocked": "Review a few of these lines first",
+      "empty": "No other voices found in the lines named {{name}}.",
+      "findOtherVoices": "Find other voices in this group",
+      "reviewCount_one": "Review {{count}}",
+      "reviewCount_other": "Review {{count}}",
+      "reviewNone": "None of these lines are waiting for review.",
+      "moveOther_one": "Move the other {{count}} to {{name}}",
+      "moveOther_other": "Move the other {{count}} to {{name}}",
+      "moved_one": "Moved {{count}} line to {{name}}",
+      "moved_other": "Moved {{count}} lines to {{name}}",
+      "undoMove": "Undo",
+      "undoFailed": "Couldn't move the lines back."
     },
     "row": {
       "yourVoice": "Your voice",
@@ -4901,9 +4932,8 @@
       "start": "Confirm one of the suggestions below, or name {{name}} in a transcript, to start learning their voice.",
       "startSelf": "Confirm your lines below, or mark them as yours in a transcript, to start learning your voice.",
       "clipsLabel": "verified clips",
-      "clipMeetingsLabel": "meetings with clips",
       "reviewValue": "{{right}} of {{total}}",
-      "reviewLabel_one": "lines right in your last review",
+      "reviewLabel_one": "lines right in {{count}} review",
       "reviewLabel_other": "lines right in your last {{count}} reviews",
       "noReviews": "no reviews yet"
     },
@@ -4938,13 +4968,73 @@
       "leastCertainFirst": "least certain first, since those teach the app the most",
       "speakerLines_one": "{{count}} line from this speaker",
       "speakerLines_other": "{{count}} lines from this speaker",
-      "strongMatch": "strong match",
-      "unsureMatch": "unsure match",
       "itsPerson": "It's {{name}}",
       "itsMe": "It's me",
       "someoneElse": "Someone else",
-      "notPerson": "Not {{name}}",
-      "notMe": "Not me"
+      "why": {
+        "unverified": "unverified clip",
+        "mismatch": "named {{other}}, sounds like {{name}}",
+        "close": "could be {{name}} or {{other}}",
+        "maybe": "might be {{name}}",
+        "check": "named {{name}}, not sure"
+      },
+      "soundsLike": "sounds like {{name}}?",
+      "soundsCloser": "sounds closer to {{name}} than {{other}}"
+    },
+    "training": {
+      "train": "Train {{name}}'s voice",
+      "trainSelf": "Train your voice",
+      "title": "Training {{name}}'s voice",
+      "titleSelf": "Training your voice",
+      "subtitle": "Every answer updates the voice and picks the next clip.",
+      "count": "{{answered}} answered · {{left}} left",
+      "skip": "Skip",
+      "notSure": "Not {{name}} · not sure who",
+      "notSureSelf": "Not me · not sure who",
+      "progress": {
+        "right": "Reviewed lines right",
+        "meetings": "Meetings with clips",
+        "value": "{{value}} of {{target}}",
+        "needsMeetings_one": "Needs clips from {{count}} more meeting",
+        "needsMeetings_other": "Needs clips from {{count}} more meetings"
+      },
+      "delta": {
+        "clips": "Voice: {{from}} → {{to}} clips",
+        "newLines_one": "{{count}} new line now sounds like {{name}}",
+        "newLines_other": "{{count}} new lines now sound like {{name}}",
+        "undone": "Undid the last answer"
+      },
+      "why": {
+        "unverified": "Saved for {{name}} without a check",
+        "sample": "A voice from a meeting {{name}} was invited to",
+        "mismatch": "Named {{other}}, sounds like {{name}}",
+        "close": "Could be {{name}} or {{other}}",
+        "maybe": "Might be {{name}}",
+        "check": "Named {{name}}, not sure"
+      },
+      "keys": {
+        "replay": "play again",
+        "undo": "undo last answer",
+        "close": "close",
+        "space": "Space",
+        "esc": "Esc"
+      },
+      "errors": {
+        "undo": "Couldn't undo that answer."
+      },
+      "done": {
+        "title": "Nothing more worth reviewing for {{name}} right now",
+        "titleSelf": "Nothing more worth reviewing for you right now",
+        "answered_one": "{{count}} answered this session",
+        "answered_other": "{{count}} answered this session",
+        "clips_one": "{{count}} clip",
+        "clips_other": "{{count}} clips",
+        "hint": "Short lines and fillers are left out. New meetings with {{name}} will bring more.",
+        "hintSelf": "Short lines and fillers are left out. New meetings will bring more.",
+        "close": "Done"
+      },
+      "unverified": "Unverified",
+      "loadingNext": "Loading the next clip…"
     }
   }
 }

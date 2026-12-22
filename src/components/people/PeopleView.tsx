@@ -20,7 +20,7 @@ interface PeopleViewProps {
 export default function PeopleView({ onOpenNote }: PeopleViewProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { people, loading, selectedKey, detail, select, followPerson } = usePeople();
+  const { people, loading, selectedKey, detail, select, answer } = usePeople();
   const [query, setQuery] = useState("");
   const groups = useMemo(() => groupPeople(people, query), [people, query]);
 
@@ -32,18 +32,11 @@ export default function PeopleView({ onOpenNote }: PeopleViewProps) {
       variant: "destructive",
     });
 
-  const handleAnswer = async (suggestion: VoiceSuggestion, answer: VoiceSuggestionAnswer) => {
+  const handleAnswer = async (suggestion: VoiceSuggestion, value: VoiceSuggestionAnswer) => {
     if (!detail) return;
-    const result = await window.electronAPI?.peopleAnswerSuggestion?.({
-      key: detail.key,
-      suggestion,
-      answer,
-    });
-    if (!result?.success) {
-      fail(result?.error);
-      return;
-    }
-    if (answer === "yes") followPerson(result.profileId);
+    const result = await answer(suggestion, value);
+    if (!result.success) fail(result.error);
+    return result;
   };
 
   const handleRemoveClip = async (clipId: number) => {

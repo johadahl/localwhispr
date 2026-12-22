@@ -652,9 +652,10 @@ class IPCHandlers {
     this._setupTextEditMonitor();
     this._setupRetentionCleanup();
     this._voiceStartupTimer = setTimeout(() => {
-      void this._recoverMeetingRecordings().then(() =>
-        this.voiceClips.rebuildEmbeddings().catch(() => {})
-      );
+      void this._recoverMeetingRecordings()
+        .then(() => this.voiceClips.rebuildEmbeddings().catch(() => {}))
+        .then(() => this.peopleService.ready())
+        .catch(() => {});
     }, 20000);
     this._voiceStartupTimer.unref?.();
     // Warm the default microphone lookup before the first hotkey press.
@@ -1339,6 +1340,23 @@ class IPCHandlers {
     return this._voiceClips;
   }
 
+  get lineVoiceprints() {
+    if (!this._lineVoiceprints) {
+      const { LineVoiceprintJob } = require("./lineVoiceprints");
+      this._lineVoiceprints = new LineVoiceprintJob({
+        database: this.databaseManager,
+        recordings: this.meetingRecordings,
+        embedder: require("./speakerEmbeddings"),
+        isBusy: () => this._activeMeetingNoteId != null || this.voiceClips.isBusy(),
+        onUpdated: () => {
+          this._peopleService?.invalidate();
+          broadcastToWindows("people-changed");
+        },
+      });
+    }
+    return this._lineVoiceprints;
+  }
+
   get peopleService() {
     if (!this._peopleService) {
       const { PeopleService } = require("./peopleService");
@@ -1353,6 +1371,7 @@ class IPCHandlers {
           broadcastToWindows("note-updated", note);
           if (!note.deleted_at) this._asyncMirrorWrite?.(note);
         },
+        onPeopleChanged: () => broadcastToWindows("people-changed"),
       });
     }
     return this._peopleService;
@@ -1372,7 +1391,13 @@ class IPCHandlers {
         : 0;
       const liveNoteIds = this.databaseManager.getAllNoteIds?.() ?? null;
       const orphans = liveNoteIds ? this.meetingRecordings.deleteOrphans(liveNoteIds) : 0;
-      if (deleted > 0 || orphans > 0) broadcastToWindows("people-changed");
+      if (deleted > 0 || orphans > 0) {
+        this._peopleService?.invalidate();
+        broadcastToWindows("people-changed");
+      }
+      this.databaseManager.voice.deleteLineVoiceprints({
+        keepRecordingIds: this.meetingRecordings.listAll().map((manifest) => manifest.id),
+      });
     } catch (error) {
       debugLogger.warn("Meeting recording cleanup failed", { error: error.message }, "meeting");
     }
@@ -1383,8 +1408,10 @@ class IPCHandlers {
       this.meetingRecordings.setTimeline(recordingId, timeline);
       if (noteId != null) await this.voiceClips.processPending(noteId);
       await this.meetingRecordings.finalize(recordingId);
+      this._peopleService?.invalidate();
       broadcastToWindows("people-changed");
       if (noteId != null) broadcastToWindows("meeting-recording-ready", { noteId, recordingId });
+      void this.lineVoiceprints.enqueue(noteId, recordingId);
     } catch (error) {
       debugLogger.warn(
         "Meeting recording could not be finished",
@@ -1396,11 +1423,13 @@ class IPCHandlers {
 
   async _recoverMeetingRecordings() {
     try {
+      const voiceClips = this.voiceClips;
       this._sweepMeetingRecordings();
       await this.meetingRecordings.recover();
       for (const manifest of this.meetingRecordings.listAll()) {
-        await this.voiceClips.processPending(manifest.noteId);
+        await voiceClips.processPending(manifest.noteId);
       }
+      void this.lineVoiceprints.backfill();
     } catch (error) {
       debugLogger.warn("Meeting recording recovery failed", { error: error.message }, "meeting");
     }
@@ -2497,6 +2526,7 @@ class IPCHandlers {
           this._tryAutoLabelOneOnOne(id);
           this._refreshMeetingSpeakerConfigFromNote(id, result.note);
         }
+        if (updates.transcript !== undefined) void this.lineVoiceprints.enqueueNote(id);
       }
       return result;
     });
@@ -14427,9 +14457,15 @@ class IPCHandlers {
         }
       });
 
-    peopleCall("people-list", () => ({ success: true, people: this.peopleService.list() }));
-    peopleCall("people-get", (_event, key) => {
-      const person = this.peopleService.get(String(key || ""));
+    peopleCall("people-list", async () => ({
+      success: true,
+      people: await this.peopleService.listWhenReady(),
+    }));
+    peopleCall("people-get", async (_event, key, options) => {
+      const person = await this.peopleService.getWhenReady(
+        String(key || ""),
+        options && typeof options === "object" ? options : {}
+      );
       return person ? { success: true, person } : { success: false, error: "person_not_found" };
     });
     peopleCall("people-answer-suggestion", async (_event, request = {}) => {
@@ -14438,6 +14474,33 @@ class IPCHandlers {
       broadcastToWindows("people-changed");
       return result;
     });
+    peopleCall("people-undo-answer", (_event, undoId) => {
+      const result = this.peopleService.undoAnswer(String(undoId || ""));
+      if (result.success) {
+        this.broadcastUpdatedProfileNotes();
+        broadcastToWindows("people-changed");
+      }
+      return result;
+    });
+    peopleCall("people-group-voices", async (_event, noteId, namedName) => ({
+      success: true,
+      group: await this.peopleService.groupVoicesWhenReady(Number(noteId), String(namedName ?? "")),
+    }));
+    peopleCall("people-move-lines", (_event, request = {}) => {
+      const result = this.peopleService.moveLines({
+        ...(request && typeof request === "object" ? request : {}),
+        noteId: Number(request?.noteId),
+      });
+      if (result.success) {
+        this.broadcastUpdatedProfileNotes();
+        broadcastToWindows("people-changed");
+      }
+      return result;
+    });
+    peopleCall("people-line-hints", async (_event, noteId) => ({
+      success: true,
+      hints: await this.peopleService.lineHintsWhenReady(Number(noteId)),
+    }));
     peopleCall("people-clip-audio", (_event, clipId) => {
       const clip = this.peopleService.readClip(Number(clipId));
       return clip ? { success: true, ...clip } : { success: false, error: "clip_not_found" };
@@ -15869,6 +15932,8 @@ class IPCHandlers {
       try {
         this.meetingRecordings.deleteNote(id);
         this.voiceClips.dropPending(id);
+        this.databaseManager.voice.deleteLineVoiceprints({ noteId: id });
+        this._peopleService?.invalidate();
         broadcastToWindows("people-changed");
       } catch (error) {
         debugLogger.warn("Meeting recording delete failed", { error: error.message }, "meeting");

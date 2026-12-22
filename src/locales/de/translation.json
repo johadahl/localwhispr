@@ -4863,7 +4863,38 @@
     "meetingCount_other": "{{count}} Meetings",
     "groups": {
       "known": "Stimme bekannt",
-      "noVoice": "Noch keine Stimme"
+      "noVoice": "Noch keine Stimme",
+      "banner_one": "{{count}} Zeile mit dem Namen {{namedName}} in {{noteTitle}} klingt wie {{name}}",
+      "banner_other": "{{count}} Zeilen mit dem Namen {{namedName}} in {{noteTitle}} klingen wie {{name}}",
+      "bannerHint": "Ein Name kann in diesem Meeting mehr als eine Stimme umfassen.",
+      "reviewThem": "Prüfen",
+      "title": "Stimmengruppe aufteilen",
+      "heading": "Zeilen mit dem Namen {{name}}",
+      "headingIn": "Zeilen mit dem Namen {{name}} in {{noteTitle}}",
+      "summary_one": "{{count}} Zeile mit dem Namen {{name}}, {{heard}} von dir angehört",
+      "summary_other": "{{count}} Zeilen mit dem Namen {{name}}, {{heard}} von dir angehört",
+      "soundsLike": "Klingt wie {{name}}",
+      "notSure": "Unklar",
+      "lines_one": "{{count}} Zeile zu prüfen",
+      "lines_other": "{{count}} Zeilen zu prüfen",
+      "answers": "bisher hast du {{yes}} von {{total}} bestätigt",
+      "notSureHint": "zu ähnlich oder zu kurz",
+      "matchesName": "Passt zum Namen",
+      "review": "Prüfen",
+      "move_one": "{{count}} zu {{name}} verschieben",
+      "move_other": "{{count}} zu {{name}} verschieben",
+      "moveLocked": "Prüfe zuerst einige dieser Zeilen",
+      "empty": "Keine anderen Stimmen in den Zeilen mit dem Namen {{name}}.",
+      "findOtherVoices": "Andere Stimmen in dieser Gruppe finden",
+      "reviewCount_one": "{{count}} prüfen",
+      "reviewCount_other": "{{count}} prüfen",
+      "reviewNone": "Keine dieser Zeilen wartet auf eine Prüfung.",
+      "moveOther_one": "Restliche {{count}} {{name}} zuordnen",
+      "moveOther_other": "Restliche {{count}} {{name}} zuordnen",
+      "moved_one": "{{count}} Zeile {{name}} zugeordnet",
+      "moved_other": "{{count}} Zeilen {{name}} zugeordnet",
+      "undoMove": "Rückgängig",
+      "undoFailed": "Die Zeilen konnten nicht zurückverschoben werden."
     },
     "row": {
       "yourVoice": "Deine Stimme",
@@ -4901,9 +4932,8 @@
       "start": "Bestätige einen der Vorschläge unten oder benenne {{name}} in einem Transkript, damit die App die Stimme lernt.",
       "startSelf": "Bestätige unten deine Zeilen oder markiere sie in einem Transkript als deine, damit die App deine Stimme lernt.",
       "clipsLabel": "bestätigte Clips",
-      "clipMeetingsLabel": "Meetings mit Clips",
       "reviewValue": "{{right}} von {{total}}",
-      "reviewLabel_one": "Zeilen richtig bei deiner letzten Prüfung",
+      "reviewLabel_one": "Zeilen richtig in {{count}} Prüfung",
       "reviewLabel_other": "Zeilen richtig bei deinen letzten {{count}} Prüfungen",
       "noReviews": "noch keine Prüfungen"
     },
@@ -4938,13 +4968,73 @@
       "leastCertainFirst": "die unsichersten zuerst, weil sie der App am meisten beibringen",
       "speakerLines_one": "{{count}} Zeile von diesem Sprecher",
       "speakerLines_other": "{{count}} Zeilen von diesem Sprecher",
-      "strongMatch": "starke Übereinstimmung",
-      "unsureMatch": "unsichere Übereinstimmung",
       "itsPerson": "Das ist {{name}}",
       "itsMe": "Das bin ich",
       "someoneElse": "Jemand anderes",
-      "notPerson": "Nicht {{name}}",
-      "notMe": "Nicht ich"
+      "why": {
+        "unverified": "nicht bestätigter Ausschnitt",
+        "mismatch": "als {{other}} benannt, klingt wie {{name}}",
+        "close": "könnte {{name}} oder {{other}} sein",
+        "maybe": "vielleicht {{name}}",
+        "check": "als {{name}} benannt, unsicher"
+      },
+      "soundsLike": "klingt wie {{name}}?",
+      "soundsCloser": "klingt eher nach {{name}} als nach {{other}}"
+    },
+    "training": {
+      "train": "Stimme von {{name}} trainieren",
+      "trainSelf": "Deine Stimme trainieren",
+      "title": "Stimme von {{name}} wird trainiert",
+      "titleSelf": "Deine Stimme wird trainiert",
+      "subtitle": "Jede Antwort aktualisiert die Stimme und wählt den nächsten Clip.",
+      "count": "{{answered}} beantwortet · {{left}} übrig",
+      "skip": "Überspringen",
+      "notSure": "Nicht {{name}} · weiß nicht, wer",
+      "notSureSelf": "Nicht ich · weiß nicht, wer",
+      "progress": {
+        "right": "Richtig geprüfte Zeilen",
+        "meetings": "Meetings mit Clips",
+        "value": "{{value}} von {{target}}",
+        "needsMeetings_one": "Braucht Clips aus {{count}} weiteren Meeting",
+        "needsMeetings_other": "Braucht Clips aus {{count}} weiteren Meetings"
+      },
+      "delta": {
+        "clips": "Stimme: {{from}} → {{to}} Clips",
+        "newLines_one": "{{count}} neue Zeile klingt jetzt nach {{name}}",
+        "newLines_other": "{{count}} neue Zeilen klingen jetzt nach {{name}}",
+        "undone": "Letzte Antwort rückgängig gemacht"
+      },
+      "why": {
+        "unverified": "Ohne Prüfung für {{name}} gespeichert",
+        "sample": "Eine Stimme aus einem Meeting, zu dem {{name}} eingeladen war",
+        "mismatch": "Als {{other}} benannt, klingt nach {{name}}",
+        "close": "Könnte {{name}} oder {{other}} sein",
+        "maybe": "Könnte {{name}} sein",
+        "check": "Als {{name}} benannt, unsicher"
+      },
+      "keys": {
+        "replay": "erneut abspielen",
+        "undo": "letzte Antwort rückgängig machen",
+        "close": "schließen",
+        "space": "Leertaste",
+        "esc": "Esc"
+      },
+      "errors": {
+        "undo": "Diese Antwort konnte nicht rückgängig gemacht werden."
+      },
+      "done": {
+        "title": "Für {{name}} gibt es gerade nichts mehr, das sich zu prüfen lohnt",
+        "titleSelf": "Für dich gibt es gerade nichts mehr, das sich zu prüfen lohnt",
+        "answered_one": "{{count}} Antwort in dieser Sitzung",
+        "answered_other": "{{count}} Antworten in dieser Sitzung",
+        "clips_one": "{{count}} Clip",
+        "clips_other": "{{count}} Clips",
+        "hint": "Kurze Zeilen und Füllwörter werden ausgelassen. Neue Meetings mit {{name}} bringen mehr.",
+        "hintSelf": "Kurze Zeilen und Füllwörter werden ausgelassen. Neue Meetings bringen mehr.",
+        "close": "Fertig"
+      },
+      "unverified": "Nicht bestätigt",
+      "loadingNext": "Nächster Clip wird geladen…"
     }
   }
 }

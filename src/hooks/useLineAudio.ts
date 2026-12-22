@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { VoiceLine } from "../types/people";
+import type { QueueCard, VoiceLine } from "../types/people";
 
 export type LineAudioStatus = "loading" | "ready" | "playing" | "unavailable";
 
@@ -35,6 +35,15 @@ export function clipAudioSource(clipId: number): LineAudioSource {
       return result?.success ? result : null;
     },
   };
+}
+
+export function cardAudioSource(
+  card: Pick<QueueCard, "kind" | "noteId" | "line"> & { clipId?: number }
+): LineAudioSource | null {
+  if (card.kind === "clip" && Number.isInteger(card.clipId)) {
+    return clipAudioSource(card.clipId as number);
+  }
+  return lineAudioSource(card.noteId ?? undefined, card.line as VoiceLine, null);
 }
 
 export function useLineAudio(
@@ -126,6 +135,17 @@ export function useLineAudio(
     }
   }, []);
 
+  const replay = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      setRequested(true);
+      return;
+    }
+    audio.currentTime = 0;
+    setCurrentMs(0);
+    void audio.play().catch(() => setStatus("ready"));
+  }, []);
+
   const seek = useCallback((fraction: number) => {
     const audio = audioRef.current;
     if (!audio || !Number.isFinite(audio.duration)) return;
@@ -133,7 +153,7 @@ export function useLineAudio(
     setCurrentMs(audio.currentTime * 1000);
   }, []);
 
-  return { status, currentMs, durationMs, toggle, seek };
+  return { status, currentMs, durationMs, toggle, replay, seek };
 }
 
 export function formatClock(ms: number) {

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Pause, Play } from "../icons";
 import { cn } from "../lib/utils";
@@ -9,6 +10,7 @@ interface VoicePlayerProps {
   compact?: boolean;
   fallbackDurationMs?: number | null;
   showUnavailable?: boolean;
+  replaySignal?: number;
   className?: string;
 }
 
@@ -18,13 +20,20 @@ export function VoicePlayer({
   compact = false,
   fallbackDurationMs = null,
   showUnavailable = true,
+  replaySignal = 0,
   className,
 }: VoicePlayerProps) {
   const { t } = useTranslation();
-  const { status, currentMs, durationMs, toggle, seek } = useLineAudio(source, {
+  const { status, currentMs, durationMs, toggle, replay, seek } = useLineAudio(source, {
     autoPlay,
     lazy: compact,
   });
+  const replayedRef = useRef(replaySignal);
+  useEffect(() => {
+    if (replaySignal === replayedRef.current) return;
+    replayedRef.current = replaySignal;
+    replay();
+  }, [replaySignal, replay]);
   const total = durationMs || fallbackDurationMs || 0;
   const progress = total > 0 ? Math.min(1, currentMs / total) : 0;
 

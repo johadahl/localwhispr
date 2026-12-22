@@ -19,6 +19,18 @@ test("deleting a note removes it with its chats, speaker names and search words"
   db.saveNoteSpeakerEmbeddings(note.id, {
     speaker_0: Buffer.from(new Float32Array([0.1, 0.2]).buffer),
   });
+  db.voice.upsertLineVoiceprint({
+    noteId: note.id,
+    recordingId: "rec-1",
+    lineKey: "system|1|hello",
+    source: "system",
+    startMs: 0,
+    endMs: 2000,
+    words: 4,
+    speechMs: 2000,
+    embedding: Buffer.from(new Float32Array([0.1, 0.2]).buffer),
+    version: 1,
+  });
   const firstChat = db.createAgentConversation("First chat", note.id);
   db.addAgentMessage(firstChat.id, "user", "zebracorn?");
   const secondChat = db.createAgentConversation("Second chat", note.id);
@@ -31,7 +43,7 @@ test("deleting a note removes it with its chats, speaker names and search words"
     db.db.prepare("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?").all("zebracorn"),
     []
   );
-  for (const table of ["speaker_mappings", "note_speaker_embeddings"]) {
+  for (const table of ["speaker_mappings", "note_speaker_embeddings", "line_voiceprints"]) {
     const rows = db.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE note_id = ?`);
     assert.equal(rows.get(note.id).n, 0);
   }

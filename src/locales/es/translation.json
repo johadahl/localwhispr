@@ -4872,7 +4872,42 @@
     "meetingCount_other": "{{count}} reuniones",
     "groups": {
       "known": "Voz conocida",
-      "noVoice": "Sin voz aún"
+      "noVoice": "Sin voz aún",
+      "banner_one": "{{count}} línea con el nombre {{namedName}} en {{noteTitle}} suena como {{name}}",
+      "banner_many": "{{count}} líneas con el nombre {{namedName}} en {{noteTitle}} suenan como {{name}}",
+      "banner_other": "{{count}} líneas con el nombre {{namedName}} en {{noteTitle}} suenan como {{name}}",
+      "bannerHint": "Puede que un mismo nombre cubra más de una voz en esa reunión.",
+      "reviewThem": "Revisarlas",
+      "title": "Separar un grupo de voces",
+      "heading": "Líneas con el nombre {{name}}",
+      "headingIn": "Líneas con el nombre {{name}} en {{noteTitle}}",
+      "summary_one": "{{count}} línea con el nombre {{name}}, {{heard}} ya escuchadas por ti",
+      "summary_many": "{{count}} líneas con el nombre {{name}}, {{heard}} ya escuchadas por ti",
+      "summary_other": "{{count}} líneas con el nombre {{name}}, {{heard}} ya escuchadas por ti",
+      "soundsLike": "Suena como {{name}}",
+      "notSure": "No está claro",
+      "lines_one": "{{count}} línea por revisar",
+      "lines_many": "{{count}} líneas por revisar",
+      "lines_other": "{{count}} líneas por revisar",
+      "answers": "dijiste que sí a {{yes}} de {{total}} hasta ahora",
+      "notSureHint": "demasiado parecidas, o demasiado cortas",
+      "matchesName": "Coincide con el nombre",
+      "review": "Revisar",
+      "move_one": "Mover {{count}} a {{name}}",
+      "move_many": "Mover {{count}} a {{name}}",
+      "move_other": "Mover {{count}} a {{name}}",
+      "moveLocked": "Revisa primero algunas de estas líneas",
+      "empty": "No hay otras voces en las líneas con el nombre {{name}}.",
+      "findOtherVoices": "Buscar otras voces en este grupo",
+      "reviewCount_one": "Revisar {{count}}",
+      "reviewCount_other": "Revisar {{count}}",
+      "reviewNone": "Ninguna de estas líneas está pendiente de revisión.",
+      "moveOther_one": "Mover la {{count}} restante a {{name}}",
+      "moveOther_other": "Mover las {{count}} restantes a {{name}}",
+      "moved_one": "Se movió {{count}} línea a {{name}}",
+      "moved_other": "Se movieron {{count}} líneas a {{name}}",
+      "undoMove": "Deshacer",
+      "undoFailed": "No se pudieron devolver las líneas."
     },
     "row": {
       "yourVoice": "Tu voz",
@@ -4912,9 +4947,8 @@
       "start": "Confirma una de las sugerencias de abajo, o nombra a {{name}} en una transcripción, para empezar a aprender su voz.",
       "startSelf": "Confirma tus líneas de abajo, o márcalas como tuyas en una transcripción, para empezar a aprender tu voz.",
       "clipsLabel": "clips verificados",
-      "clipMeetingsLabel": "reuniones con clips",
       "reviewValue": "{{right}} de {{total}}",
-      "reviewLabel_one": "líneas correctas en tu última revisión",
+      "reviewLabel_one": "líneas correctas en {{count}} revisión",
       "reviewLabel_many": "líneas correctas en tus últimas {{count}} revisiones",
       "reviewLabel_other": "líneas correctas en tus últimas {{count}} revisiones",
       "noReviews": "aún sin revisiones"
@@ -4955,13 +4989,73 @@
       "speakerLines_one": "{{count}} línea de este hablante",
       "speakerLines_many": "{{count}} líneas de este hablante",
       "speakerLines_other": "{{count}} líneas de este hablante",
-      "strongMatch": "coincidencia alta",
-      "unsureMatch": "coincidencia dudosa",
       "itsPerson": "Es {{name}}",
       "itsMe": "Soy yo",
       "someoneElse": "Otra persona",
-      "notPerson": "No es {{name}}",
-      "notMe": "No soy yo"
+      "why": {
+        "unverified": "clip sin verificar",
+        "mismatch": "con el nombre {{other}}, suena como {{name}}",
+        "close": "podría ser {{name}} o {{other}}",
+        "maybe": "quizá sea {{name}}",
+        "check": "con el nombre {{name}}, sin certeza"
+      },
+      "soundsLike": "¿suena como {{name}}?",
+      "soundsCloser": "suena más a {{name}} que a {{other}}"
+    },
+    "training": {
+      "train": "Entrenar la voz de {{name}}",
+      "trainSelf": "Entrenar tu voz",
+      "title": "Entrenando la voz de {{name}}",
+      "titleSelf": "Entrenando tu voz",
+      "subtitle": "Cada respuesta actualiza la voz y elige el siguiente clip.",
+      "count": "{{answered}} respondidas · quedan {{left}}",
+      "skip": "Omitir",
+      "notSure": "No es {{name}} · no sé quién",
+      "notSureSelf": "No soy yo · no sé quién",
+      "progress": {
+        "right": "Líneas revisadas correctas",
+        "meetings": "Reuniones con clips",
+        "value": "{{value}} de {{target}}",
+        "needsMeetings_one": "Necesita clips de {{count}} reunión más",
+        "needsMeetings_other": "Necesita clips de {{count}} reuniones más"
+      },
+      "delta": {
+        "clips": "Voz: {{from}} → {{to}} clips",
+        "newLines_one": "{{count}} línea nueva ahora suena como {{name}}",
+        "newLines_other": "{{count}} líneas nuevas ahora suenan como {{name}}",
+        "undone": "Se deshizo la última respuesta"
+      },
+      "why": {
+        "unverified": "Guardado para {{name}} sin comprobar",
+        "sample": "Una voz de una reunión a la que se invitó a {{name}}",
+        "mismatch": "Con el nombre {{other}}, suena como {{name}}",
+        "close": "Podría ser {{name}} o {{other}}",
+        "maybe": "Podría ser {{name}}",
+        "check": "Con el nombre {{name}}, sin certeza"
+      },
+      "keys": {
+        "replay": "volver a reproducir",
+        "undo": "deshacer la última respuesta",
+        "close": "cerrar",
+        "space": "Espacio",
+        "esc": "Esc"
+      },
+      "errors": {
+        "undo": "No se pudo deshacer esa respuesta."
+      },
+      "done": {
+        "title": "Por ahora no queda nada más que valga la pena revisar de {{name}}",
+        "titleSelf": "Por ahora no queda nada más que valga la pena revisar de tu voz",
+        "answered_one": "{{count}} respondida en esta sesión",
+        "answered_other": "{{count}} respondidas en esta sesión",
+        "clips_one": "{{count}} clip",
+        "clips_other": "{{count}} clips",
+        "hint": "Las líneas cortas y las muletillas quedan fuera. Las nuevas reuniones con {{name}} traerán más.",
+        "hintSelf": "Las líneas cortas y las muletillas quedan fuera. Las nuevas reuniones traerán más.",
+        "close": "Listo"
+      },
+      "unverified": "Sin verificar",
+      "loadingNext": "Cargando el siguiente clip…"
     }
   }
 }

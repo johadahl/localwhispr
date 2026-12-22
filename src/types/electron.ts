@@ -11,15 +11,19 @@ import type { ProviderSettingsTarget } from "../utils/describeProviderError";
 import type { RemovedTranscriptSegment } from "../utils/diarizationCompletion";
 import type { SettingsTarget } from "./agentInteractions";
 import type {
+  AnswerResult,
+  GroupVoices,
+  LineHint,
   MeetingRecordingInfo,
+  MoveLinesRequest,
   PeopleResult,
   PersonDetail,
   PersonSummary,
+  QueueCard,
   VoiceConfirmation,
   VoiceConfirmPerson,
   VoiceLine,
   VoicePersonAnswer,
-  VoiceSuggestion,
   VoiceSuggestionAnswer,
 } from "./people";
 
@@ -2861,12 +2865,24 @@ declare global {
       ) => Promise<{ success: boolean }>;
 
       peopleList?: () => Promise<PeopleResult & { people?: PersonSummary[] }>;
-      peopleGet?: (key: string) => Promise<PeopleResult & { person?: PersonDetail }>;
+      peopleGet?: (
+        key: string,
+        options?: { recentGroupKeys?: string[] }
+      ) => Promise<PeopleResult & { person?: PersonDetail }>;
       peopleAnswerSuggestion?: (request: {
         key: string;
-        suggestion: VoiceSuggestion;
+        suggestion: QueueCard;
         answer: VoiceSuggestionAnswer;
-      }) => Promise<PeopleResult & { profileId?: number | null; clipIds?: number[] }>;
+      }) => Promise<AnswerResult>;
+      peopleUndoAnswer?: (undoId: string) => Promise<PeopleResult>;
+      peopleGroupVoices?: (
+        noteId: number,
+        namedName: string
+      ) => Promise<PeopleResult & { group?: GroupVoices }>;
+      peopleMoveLines?: (
+        request: MoveLinesRequest
+      ) => Promise<PeopleResult & { moved?: number; undoId?: string }>;
+      peopleLineHints?: (noteId: number) => Promise<PeopleResult & { hints?: LineHint[] }>;
       peopleClipAudio?: (
         clipId: number
       ) => Promise<PeopleResult & { mimeType?: string; data?: Uint8Array }>;

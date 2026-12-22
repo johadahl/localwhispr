@@ -4863,7 +4863,38 @@
     "meetingCount_other": "{{count}} 次会议",
     "groups": {
       "known": "已知声音",
-      "noVoice": "尚无声音"
+      "noVoice": "尚无声音",
+      "banner_one": "{{noteTitle}} 中标为 {{namedName}} 的 {{count}} 行听起来像 {{name}}",
+      "banner_other": "{{noteTitle}} 中标为 {{namedName}} 的 {{count}} 行听起来像 {{name}}",
+      "bannerHint": "在那次会议中，一个名字下可能有不止一个声音。",
+      "reviewThem": "去检查",
+      "title": "拆分声音组",
+      "heading": "标为 {{name}} 的行",
+      "headingIn": "{{noteTitle}} 中标为 {{name}} 的行",
+      "summary_one": "标为 {{name}} 的行：{{count}}，你已听过：{{heard}}",
+      "summary_other": "标为 {{name}} 的行：{{count}}，你已听过：{{heard}}",
+      "soundsLike": "听起来像 {{name}}",
+      "notSure": "不确定",
+      "lines_one": "待检查 {{count}} 行",
+      "lines_other": "待检查 {{count}} 行",
+      "answers": "目前你确认了 {{total}} 行中的 {{yes}} 行",
+      "notSureHint": "太难分辨，或太短",
+      "matchesName": "与名字一致",
+      "review": "检查",
+      "move_one": "将 {{count}} 行移给 {{name}}",
+      "move_other": "将 {{count}} 行移给 {{name}}",
+      "moveLocked": "请先检查其中几行",
+      "empty": "标为 {{name}} 的行中没有找到其他声音。",
+      "findOtherVoices": "查找此组中的其他声音",
+      "reviewCount_one": "检查 {{count}} 条",
+      "reviewCount_other": "检查 {{count}} 条",
+      "reviewNone": "这些行都不需要检查。",
+      "moveOther_one": "将其余 {{count}} 条移给 {{name}}",
+      "moveOther_other": "将其余 {{count}} 条移给 {{name}}",
+      "moved_one": "已将 {{count}} 行移给 {{name}}",
+      "moved_other": "已将 {{count}} 行移给 {{name}}",
+      "undoMove": "撤销",
+      "undoFailed": "无法将这些行移回。"
     },
     "row": {
       "yourVoice": "你的声音",
@@ -4901,7 +4932,6 @@
       "start": "确认下方的一条建议，或在转录中将说话人命名为 {{name}}，即可开始学习其声音。",
       "startSelf": "确认下方你的发言，或在转录中将其标记为你的发言，即可开始学习你的声音。",
       "clipsLabel": "已确认片段",
-      "clipMeetingsLabel": "含片段的会议",
       "reviewValue": "{{right}} / {{total}}",
       "reviewLabel_one": "最近 {{count}} 次检查中正确的发言",
       "reviewLabel_other": "最近 {{count}} 次检查中正确的发言",
@@ -4938,13 +4968,73 @@
       "leastCertainFirst": "最不确定的排在前面，因为它们最能帮助应用学习",
       "speakerLines_one": "此说话人共 {{count}} 句",
       "speakerLines_other": "此说话人共 {{count}} 句",
-      "strongMatch": "高度匹配",
-      "unsureMatch": "匹配不确定",
       "itsPerson": "是 {{name}}",
       "itsMe": "是我",
       "someoneElse": "其他人",
-      "notPerson": "不是 {{name}}",
-      "notMe": "不是我"
+      "why": {
+        "unverified": "未验证的片段",
+        "mismatch": "标为 {{other}}，听起来像 {{name}}",
+        "close": "可能是 {{name}} 或 {{other}}",
+        "maybe": "可能是 {{name}}",
+        "check": "标为 {{name}}，不确定"
+      },
+      "soundsLike": "听起来像 {{name}}？",
+      "soundsCloser": "比起 {{other}}，更像 {{name}}"
+    },
+    "training": {
+      "train": "训练 {{name}} 的声音",
+      "trainSelf": "训练你的声音",
+      "title": "正在训练 {{name}} 的声音",
+      "titleSelf": "正在训练你的声音",
+      "subtitle": "每次回答都会更新声音，并挑选下一个片段。",
+      "count": "已回答 {{answered}} · 剩余 {{left}}",
+      "skip": "跳过",
+      "notSure": "不是 {{name}} · 不确定是谁",
+      "notSureSelf": "不是我 · 不确定是谁",
+      "progress": {
+        "right": "复核正确的语句",
+        "meetings": "含片段的会议",
+        "value": "{{value}} / {{target}}",
+        "needsMeetings_one": "还需要另外 {{count}} 场会议的片段",
+        "needsMeetings_other": "还需要另外 {{count}} 场会议的片段"
+      },
+      "delta": {
+        "clips": "声音：片段 {{from}} → {{to}}",
+        "newLines_one": "{{count}} 条新语句现在听起来像 {{name}}",
+        "newLines_other": "{{count}} 条新语句现在听起来像 {{name}}",
+        "undone": "已撤销上一个回答"
+      },
+      "why": {
+        "unverified": "未经核对就保存为 {{name}}",
+        "sample": "来自 {{name}} 受邀会议的一个声音",
+        "mismatch": "标为 {{other}}，听起来像 {{name}}",
+        "close": "可能是 {{name}} 或 {{other}}",
+        "maybe": "可能是 {{name}}",
+        "check": "标为 {{name}}，不确定"
+      },
+      "keys": {
+        "replay": "重新播放",
+        "undo": "撤销上一个回答",
+        "close": "关闭",
+        "space": "空格",
+        "esc": "Esc"
+      },
+      "errors": {
+        "undo": "无法撤销该回答。"
+      },
+      "done": {
+        "title": "{{name}} 目前没有更多值得复核的内容",
+        "titleSelf": "你的声音目前没有更多值得复核的内容",
+        "answered_one": "本次已回答 {{count}} 条",
+        "answered_other": "本次已回答 {{count}} 条",
+        "clips_one": "{{count}} 个片段",
+        "clips_other": "{{count}} 个片段",
+        "hint": "短句和语气词不会列出。与 {{name}} 的新会议会带来更多。",
+        "hintSelf": "短句和语气词不会列出。新的会议会带来更多。",
+        "close": "完成"
+      },
+      "unverified": "未验证",
+      "loadingNext": "正在加载下一个片段…"
     }
   }
 }

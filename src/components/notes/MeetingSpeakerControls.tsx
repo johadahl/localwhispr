@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, GitFork, Users, X } from "../icons";
+import { Check, ChevronDown, ChevronRight, GitFork, Users, UsersRound, X } from "../icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { cn } from "../lib/utils";
 import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
@@ -58,6 +58,7 @@ export interface SpeakerPickerProps {
   mergeTargets?: SpeakerMergeTarget[];
   onMergeWith?: (target: SpeakerMergeTarget) => void;
   onRequestSplit?: () => void;
+  onFindOtherVoices?: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
 
@@ -75,6 +76,7 @@ export function SpeakerPicker({
   mergeTargets,
   onMergeWith,
   onRequestSplit,
+  onFindOtherVoices,
   t,
 }: SpeakerPickerProps) {
   const [search, setSearch] = useState("");
@@ -445,7 +447,7 @@ export function SpeakerPicker({
           </div>
         )}
       </div>
-      {(canShowMerge || onRequestSplit) && (
+      {(canShowMerge || onRequestSplit || onFindOtherVoices) && (
         <div className="p-1 border-t border-default/70 space-y-0.5">
           {canShowMerge && (
             <div>
@@ -497,6 +499,16 @@ export function SpeakerPicker({
                 </div>
               )}
             </div>
+          )}
+          {onFindOtherVoices && (
+            <button
+              type="button"
+              onClick={onFindOtherVoices}
+              className="flex items-center gap-1.5 w-full px-2 py-1.5 rounded-md text-[11px] font-medium text-secondary hover:text-primary hover:bg-text-primary/5 active:bg-text-primary/10 transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            >
+              <UsersRound size={11} className="shrink-0" />
+              <span className="flex-1 text-start">{t("people.groups.findOtherVoices")}</span>
+            </button>
           )}
           {onRequestSplit && (
             <button
@@ -835,6 +847,7 @@ interface RosterChipProps {
   onDismissSuggestion?: (speakerId: string) => void;
   onMergeSpeakers?: (sourceSpeakerId: string, target: SpeakerMergeTarget) => void;
   onMergeRosterEntry?: (entry: MeetingSpeakerRosterEntry, target: SpeakerMergeTarget) => void;
+  onFindOtherVoices?: (namedName: string) => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
 
@@ -850,9 +863,11 @@ function RosterChip({
   onDismissSuggestion,
   onMergeSpeakers,
   onMergeRosterEntry,
+  onFindOtherVoices,
   t,
 }: RosterChipProps) {
   const [open, setOpen] = useState(false);
+  const groupName = !isRecording && !entry.isSuggested ? entry.resolvedName : undefined;
 
   const selfMode: "offer" | "exclude" | undefined =
     entry.source === "system"
@@ -1005,6 +1020,14 @@ function RosterChip({
                 }
               : undefined
           }
+          onFindOtherVoices={
+            onFindOtherVoices && groupName
+              ? () => {
+                  setOpen(false);
+                  onFindOtherVoices(groupName);
+                }
+              : undefined
+          }
           onSelectName={(name, email, profileId) => {
             if (onRenameRosterEntry) {
               onRenameRosterEntry(entry, name, email, profileId);
@@ -1056,6 +1079,7 @@ export interface MeetingSpeakerRosterBarProps {
   onDismissSuggestion?: (speakerId: string) => void;
   onMergeSpeakers?: (sourceSpeakerId: string, target: SpeakerMergeTarget) => void;
   onMergeRosterEntry?: (entry: MeetingSpeakerRosterEntry, target: SpeakerMergeTarget) => void;
+  onFindOtherVoices?: (namedName: string) => void;
   contentClassName?: string;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
@@ -1071,6 +1095,7 @@ export function MeetingSpeakerRosterBar({
   onDismissSuggestion,
   onMergeSpeakers,
   onMergeRosterEntry,
+  onFindOtherVoices,
   contentClassName,
   t,
 }: MeetingSpeakerRosterBarProps) {
@@ -1122,6 +1147,7 @@ export function MeetingSpeakerRosterBar({
                   onDismissSuggestion={onDismissSuggestion}
                   onMergeSpeakers={onMergeSpeakers}
                   onMergeRosterEntry={onMergeRosterEntry}
+                  onFindOtherVoices={onFindOtherVoices}
                   t={t}
                 />
               ))}

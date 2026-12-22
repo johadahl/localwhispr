@@ -4872,7 +4872,42 @@
     "meetingCount_other": "{{count}} réunions",
     "groups": {
       "known": "Voix connue",
-      "noVoice": "Pas encore de voix"
+      "noVoice": "Pas encore de voix",
+      "banner_one": "{{count}} ligne nommée {{namedName}} dans {{noteTitle}} ressemble à {{name}}",
+      "banner_many": "{{count}} lignes nommées {{namedName}} dans {{noteTitle}} ressemblent à {{name}}",
+      "banner_other": "{{count}} lignes nommées {{namedName}} dans {{noteTitle}} ressemblent à {{name}}",
+      "bannerHint": "Un même nom peut couvrir plusieurs voix dans cette réunion.",
+      "reviewThem": "Les vérifier",
+      "title": "Séparer un groupe de voix",
+      "heading": "Lignes nommées {{name}}",
+      "headingIn": "Lignes nommées {{name}} dans {{noteTitle}}",
+      "summary_one": "{{count}} ligne nommée {{name}}, {{heard}} déjà écoutées par vous",
+      "summary_many": "{{count}} lignes nommées {{name}}, {{heard}} déjà écoutées par vous",
+      "summary_other": "{{count}} lignes nommées {{name}}, {{heard}} déjà écoutées par vous",
+      "soundsLike": "Ressemble à {{name}}",
+      "notSure": "Incertain",
+      "lines_one": "{{count}} ligne à vérifier",
+      "lines_many": "{{count}} lignes à vérifier",
+      "lines_other": "{{count}} lignes à vérifier",
+      "answers": "vous avez dit oui à {{yes}} sur {{total}} jusqu'ici",
+      "notSureHint": "trop proches pour trancher, ou trop courtes",
+      "matchesName": "Correspond au nom",
+      "review": "Vérifier",
+      "move_one": "Déplacer {{count}} vers {{name}}",
+      "move_many": "Déplacer {{count}} vers {{name}}",
+      "move_other": "Déplacer {{count}} vers {{name}}",
+      "moveLocked": "Vérifiez d'abord quelques-unes de ces lignes",
+      "empty": "Aucune autre voix dans les lignes nommées {{name}}.",
+      "findOtherVoices": "Trouver d'autres voix dans ce groupe",
+      "reviewCount_one": "Vérifier {{count}}",
+      "reviewCount_other": "Vérifier {{count}}",
+      "reviewNone": "Aucune de ces lignes n'attend de vérification.",
+      "moveOther_one": "Attribuer la {{count}} restante à {{name}}",
+      "moveOther_other": "Attribuer les {{count}} restantes à {{name}}",
+      "moved_one": "{{count}} ligne attribuée à {{name}}",
+      "moved_other": "{{count}} lignes attribuées à {{name}}",
+      "undoMove": "Annuler",
+      "undoFailed": "Impossible de rétablir les lignes."
     },
     "row": {
       "yourVoice": "Votre voix",
@@ -4912,9 +4947,8 @@
       "start": "Confirmez l'une des suggestions ci-dessous, ou nommez {{name}} dans une transcription, pour commencer à apprendre sa voix.",
       "startSelf": "Confirmez vos lignes ci-dessous, ou marquez-les comme les vôtres dans une transcription, pour commencer à apprendre votre voix.",
       "clipsLabel": "extraits vérifiés",
-      "clipMeetingsLabel": "réunions avec extraits",
       "reviewValue": "{{right}} sur {{total}}",
-      "reviewLabel_one": "lignes justes lors de votre dernière vérification",
+      "reviewLabel_one": "lignes justes en {{count}} vérification",
       "reviewLabel_many": "lignes justes lors de vos {{count}} dernières vérifications",
       "reviewLabel_other": "lignes justes lors de vos {{count}} dernières vérifications",
       "noReviews": "aucune vérification"
@@ -4955,13 +4989,73 @@
       "speakerLines_one": "{{count}} ligne de cet intervenant",
       "speakerLines_many": "{{count}} lignes de cet intervenant",
       "speakerLines_other": "{{count}} lignes de cet intervenant",
-      "strongMatch": "forte correspondance",
-      "unsureMatch": "correspondance incertaine",
       "itsPerson": "C'est {{name}}",
       "itsMe": "C'est moi",
       "someoneElse": "Quelqu'un d'autre",
-      "notPerson": "Ce n'est pas {{name}}",
-      "notMe": "Ce n'est pas moi"
+      "why": {
+        "unverified": "extrait non vérifié",
+        "mismatch": "nommé {{other}}, ressemble à {{name}}",
+        "close": "pourrait être {{name}} ou {{other}}",
+        "maybe": "peut-être {{name}}",
+        "check": "nommé {{name}}, incertain"
+      },
+      "soundsLike": "ressemble à {{name}} ?",
+      "soundsCloser": "ressemble plus à {{name}} qu'à {{other}}"
+    },
+    "training": {
+      "train": "Entraîner la voix de {{name}}",
+      "trainSelf": "Entraîner votre voix",
+      "title": "Entraînement de la voix de {{name}}",
+      "titleSelf": "Entraînement de votre voix",
+      "subtitle": "Chaque réponse met à jour la voix et choisit l'extrait suivant.",
+      "count": "Réponses : {{answered}} · restants : {{left}}",
+      "skip": "Passer",
+      "notSure": "Ce n'est pas {{name}} · je ne sais pas qui",
+      "notSureSelf": "Ce n'est pas moi · je ne sais pas qui",
+      "progress": {
+        "right": "Lignes vérifiées justes",
+        "meetings": "Réunions avec extraits",
+        "value": "{{value}} sur {{target}}",
+        "needsMeetings_one": "Il faut des extraits de {{count}} réunion de plus",
+        "needsMeetings_other": "Il faut des extraits de {{count}} réunions de plus"
+      },
+      "delta": {
+        "clips": "Voix : {{from}} → {{to}} extraits",
+        "newLines_one": "{{count}} nouvelle ligne ressemble maintenant à {{name}}",
+        "newLines_other": "{{count}} nouvelles lignes ressemblent maintenant à {{name}}",
+        "undone": "Dernière réponse annulée"
+      },
+      "why": {
+        "unverified": "Enregistré pour {{name}} sans vérification",
+        "sample": "Une voix d'une réunion à laquelle {{name}} était invité",
+        "mismatch": "Nommé {{other}}, ressemble à {{name}}",
+        "close": "Peut-être {{name}} ou {{other}}",
+        "maybe": "Peut-être {{name}}",
+        "check": "Nommé {{name}}, incertain"
+      },
+      "keys": {
+        "replay": "réécouter",
+        "undo": "annuler la dernière réponse",
+        "close": "fermer",
+        "space": "Espace",
+        "esc": "Échap"
+      },
+      "errors": {
+        "undo": "Impossible d'annuler cette réponse."
+      },
+      "done": {
+        "title": "Plus rien ne vaut la peine d'être vérifié pour {{name}} pour l'instant",
+        "titleSelf": "Plus rien ne vaut la peine d'être vérifié pour vous pour l'instant",
+        "answered_one": "{{count}} réponse pendant cette session",
+        "answered_other": "{{count}} réponses pendant cette session",
+        "clips_one": "{{count}} extrait",
+        "clips_other": "{{count}} extraits",
+        "hint": "Les lignes courtes et les mots de remplissage sont exclus. De nouvelles réunions avec {{name}} en apporteront d'autres.",
+        "hintSelf": "Les lignes courtes et les mots de remplissage sont exclus. De nouvelles réunions en apporteront d'autres.",
+        "close": "Terminé"
+      },
+      "unverified": "Non vérifié",
+      "loadingNext": "Chargement de l'extrait suivant…"
     }
   }
 }

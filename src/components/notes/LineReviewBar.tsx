@@ -15,6 +15,8 @@ interface LineReviewBarProps {
   name?: string;
   isGuess?: boolean;
   selfSide: boolean;
+  soundsLike?: { name: string; profileId: number | null };
+  onSoundsLike?: () => void;
   onConfirm?: () => void;
   onSomeoneElse?: () => void;
   onSplit?: () => void;
@@ -29,6 +31,8 @@ export function LineReviewBar({
   name,
   isGuess = false,
   selfSide,
+  soundsLike,
+  onSoundsLike,
   onConfirm,
   onSomeoneElse,
   onSplit,
@@ -55,6 +59,7 @@ export function LineReviewBar({
   }, []);
 
   const confirmed = Boolean(segment.speakerReviewed) && !isGuess;
+  const offersVoice = Boolean(soundsLike && onSoundsLike && !confirmed);
   return (
     <div
       ref={barRef}
@@ -79,7 +84,24 @@ export function LineReviewBar({
         </button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] text-secondary">{t("notes.review.whoIsThis")}</span>
+        <span className="text-[11px] text-secondary">
+          {t("notes.review.whoIsThis")}
+          {offersVoice && soundsLike && name && (
+            <span dir="auto" className="text-tertiary">
+              {" · "}
+              {t("people.suggestions.soundsCloser", { name: soundsLike.name, other: name })}
+            </span>
+          )}
+        </span>
+        {offersVoice && soundsLike && (
+          <button
+            type="button"
+            onClick={onSoundsLike}
+            className="inline-flex items-center gap-1 rounded-md bg-brand-solid px-2 py-0.5 text-[11px] font-medium text-on-solid outline-none hover:opacity-90 focus-visible:ring-1 focus-visible:ring-focus"
+          >
+            <span dir="auto">{soundsLike.name}</span>
+          </button>
+        )}
         {name && onConfirm && (
           <button
             type="button"
@@ -89,7 +111,9 @@ export function LineReviewBar({
               "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-focus",
               confirmed
                 ? "bg-green-surface text-green"
-                : "bg-brand-solid text-on-solid hover:opacity-90"
+                : offersVoice
+                  ? "border border-default text-primary hover:bg-text-primary/5"
+                  : "bg-brand-solid text-on-solid hover:opacity-90"
             )}
           >
             <Check size={11} />

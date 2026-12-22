@@ -4273,6 +4273,10 @@ class DatabaseManager {
     this.db
       .prepare(`DELETE FROM note_speaker_embeddings WHERE note_id IN (${noteIdSubquery})`)
       .run(...params);
+    void this.voice;
+    this.db
+      .prepare(`DELETE FROM line_voiceprints WHERE note_id IN (${noteIdSubquery})`)
+      .run(...params);
   }
 
   // as global chats. Synced rows tombstone (like deleteAgentConversation) so
@@ -7231,6 +7235,7 @@ class DatabaseManager {
           scrubSyncedMessages: true,
         });
         this._deleteSpeakerRowsForNotes("SELECT id FROM notes WHERE id = ?", id);
+        this.voice.deleteLineVoiceprints({ noteId: id });
         return this.db.prepare("DELETE FROM notes WHERE id = ?").run(id);
       })();
       if (result.changed) return { success: false, id, code: "note_changed" };

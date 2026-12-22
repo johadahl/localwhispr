@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MoreHorizontal, Trash2, Users } from "../icons";
+import { AlertTriangle, MoreHorizontal, Play, Trash2, Users } from "../icons";
 import { cn } from "../lib/utils";
 import { ConfirmDialog } from "../ui/dialog";
 import {
@@ -13,10 +13,18 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { GroupVoicesFlow, type GroupTarget } from "./GroupVoicesDialog";
+import { MovedNotice } from "./MovedNotice";
+import { bucketFor, loadGroup, useLineMove } from "./groupMove";
 import { SuggestedClips } from "./SuggestedClips";
+import { ProgressBar, TrainingSession } from "./TrainingSession";
 import { VoiceClipList } from "./VoiceClipList";
-import { daysUntil, formatDay } from "./peopleFormat";
+import { daysUntil, formatDay, voiceStateLabel } from "./peopleFormat";
+import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
+import { CONFIDENT_MIN_MEETINGS, progressPart, rightPart } from "./voiceProgress";
 import type {
+  AnswerResult,
+  GroupMismatch,
   PersonDetail as PersonDetailData,
   PersonMeeting,
   PersonSummary,
@@ -27,7 +35,10 @@ import type {
 interface PersonDetailProps {
   person: PersonDetailData;
   people: PersonSummary[];
-  onAnswer: (suggestion: VoiceSuggestion, answer: VoiceSuggestionAnswer) => Promise<void>;
+  onAnswer: (
+    suggestion: VoiceSuggestion,
+    answer: VoiceSuggestionAnswer
+  ) => Promise<AnswerResult | void>;
   onRemoveClip: (clipId: number) => void;
   onDelete: () => void;
   onMerge: (intoKey: string) => void;
@@ -45,6 +56,18 @@ export function PersonDetail({
 }: PersonDetailProps) {
   const { t, i18n } = useTranslation();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [training, setTraining] = useState(false);
+  const [group, setGroup] = useState<GroupTarget | null>(null);
+  const { moving, moved, error: moveError, move, undo } = useLineMove();
+  const youLabel = t("notes.speaker.you");
+  const moveMismatch = async (mismatch: GroupMismatch) => {
+    if (moving) return;
+    const found = await loadGroup(mismatch.noteId, mismatch.namedName);
+    const bucket = found ? bucketFor(found, mismatch.soundsLike) : null;
+    if (!bucket?.canMove || !bucket.voice) return;
+    const name = isYouSpeakerName(bucket.voice.name, youLabel) ? youLabel : bucket.voice.name;
+    await move(mismatch.noteId, bucket, name);
+  };
   const displayName = person.isSelf ? t("notes.speaker.you") : person.name;
   const subtitle = [
     person.email,
@@ -58,6 +81,12 @@ export function PersonDetail({
   );
   const canMerge = person.profileId != null && !person.isSelf && mergeTargets.length > 0;
   const canDelete = person.profileId != null && !person.isSelf;
+  const answerRow = async (suggestion: VoiceSuggestion, answer: VoiceSuggestionAnswer) => {
+    const result = await onAnswer(suggestion, answer);
+    if (result && result.success && result.openGroup) {
+      setGroup({ noteId: result.openGroup.noteId, namedName: result.openGroup.namedName });
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-3xl px-6 py-5">
@@ -118,11 +147,45 @@ export function PersonDetail({
       </div>
 
       <div className="flex flex-col gap-3">
-        <VoiceCard person={person} />
+        <MovedNotice moved={moved} error={moveError} busy={moving} onUndo={() => void undo()} />
+        {person.groupMismatches.map((mismatch) => (
+          <MismatchBanner
+            key={`${mismatch.noteId}|${mismatch.namedName}|${mismatch.soundsLike.profileId ?? mismatch.soundsLike.name}`}
+            mismatch={mismatch}
+            moving={moving}
+            onMove={() => void moveMismatch(mismatch)}
+            onReview={() =>
+              setGroup({
+                noteId: mismatch.noteId,
+                namedName: mismatch.namedName,
+                noteTitle: mismatch.noteTitle ?? "",
+              })
+            }
+          />
+        ))}
+        <VoiceCard person={person} onTrain={() => setTraining(true)} />
         <MeetingsCard meetings={person.meetings} onOpenNote={onOpenNote} />
         <VoiceClipList clips={person.clips} onRemove={onRemoveClip} />
-        <SuggestedClips person={person} people={people} onAnswer={onAnswer} />
+        <SuggestedClips person={person} people={people} onAnswer={answerRow} />
       </div>
+
+      <TrainingSession
+        person={person}
+        people={people}
+        open={training}
+        onClose={() => setTraining(false)}
+        onOpenGroup={(noteId, namedName) => {
+          setTraining(false);
+          setGroup({ noteId, namedName });
+        }}
+      />
+
+      <GroupVoicesFlow
+        target={group}
+        people={people}
+        onClose={() => setGroup(null)}
+        onOpenGroup={setGroup}
+      />
 
       <ConfirmDialog
         open={confirmDelete}
@@ -140,19 +203,67 @@ export function PersonDetail({
   );
 }
 
-function VoiceCard({ person }: { person: PersonDetailData }) {
+function MismatchBanner({
+  mismatch,
+  moving,
+  onMove,
+  onReview,
+}: {
+  mismatch: GroupMismatch;
+  moving: boolean;
+  onMove: () => void;
+  onReview: () => void;
+}) {
+  const { t } = useTranslation();
+  const youLabel = t("notes.speaker.you");
+  const label = (name: string) => (isYouSpeakerName(name, youLabel) ? youLabel : name);
+  return (
+    <section className="flex flex-wrap items-center gap-3 rounded-lg border border-amber bg-amber-surface px-3.5 py-3">
+      <AlertTriangle size={16} className="shrink-0 text-amber-solid" />
+      <div className="min-w-0 flex-1 basis-56">
+        <p dir="auto" className="text-sm text-primary">
+          {t("people.groups.banner", {
+            count: mismatch.count,
+            namedName: label(mismatch.namedName),
+            noteTitle: mismatch.noteTitle || t("people.untitledMeeting"),
+            name: label(mismatch.soundsLike.name),
+          })}
+        </p>
+        <p className="mt-0.5 text-[11px] text-secondary">{t("people.groups.bannerHint")}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onReview}
+        className="shrink-0 rounded-md border border-default bg-surface-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-text-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {t("people.groups.reviewThem")}
+      </button>
+      {mismatch.canMove && mismatch.moveCount > 0 && (
+        <button
+          type="button"
+          disabled={moving}
+          onClick={onMove}
+          className="shrink-0 rounded-md bg-brand-solid px-3 py-1.5 text-xs font-medium text-on-solid hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <span dir="auto">
+            {t("people.groups.moveOther", {
+              count: mismatch.moveCount,
+              name: label(mismatch.soundsLike.name),
+            })}
+          </span>
+        </button>
+      )}
+    </section>
+  );
+}
+
+function VoiceCard({ person, onTrain }: { person: PersonDetailData; onTrain: () => void }) {
   const { t } = useTranslation();
   const state = person.state;
-  const pill =
-    state === "confident"
-      ? person.isSelf
-        ? t("people.voice.confidentSelf")
-        : t("people.voice.confident", { name: person.name })
-      : state === "learning"
-        ? person.isSelf
-          ? t("people.voice.learningSelf")
-          : t("people.voice.learning", { name: person.name })
-        : t("people.voice.none");
+  const canTrain = person.suggestions.some((card) => card.useful);
+  const right = rightPart(person.review);
+  const meetings = progressPart(person.clipMeetings, CONFIDENT_MIN_MEETINGS);
+  const missingMeetings = CONFIDENT_MIN_MEETINGS - person.clipMeetings;
 
   return (
     <section className="rounded-lg border border-default bg-surface-primary px-3.5 py-3">
@@ -168,7 +279,7 @@ function VoiceCard({ person }: { person: PersonDetailData }) {
             state === "none" && "bg-text-primary/5 text-tertiary"
           )}
         >
-          {pill}
+          {voiceStateLabel(person, t)}
         </span>
       </div>
       {state === "none" ? (
@@ -178,22 +289,55 @@ function VoiceCard({ person }: { person: PersonDetailData }) {
             : t("people.voice.start", { name: person.name })}
         </p>
       ) : (
-        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-          <Stat value={String(person.clipCount)} label={t("people.voice.clipsLabel")} />
-          <Stat value={String(person.clipMeetings)} label={t("people.voice.clipMeetingsLabel")} />
-          {person.review && person.review.lines > 0 ? (
-            <Stat
-              value={t("people.voice.reviewValue", {
-                right: person.review.right,
-                total: person.review.lines,
-              })}
-              label={t("people.voice.reviewLabel", { count: person.review.meetings })}
+        <>
+          <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+            <Stat value={String(person.clipCount)} label={t("people.voice.clipsLabel")} />
+            {person.review && person.review.lines > 0 ? (
+              <Stat
+                value={t("people.voice.reviewValue", {
+                  right: person.review.right,
+                  total: person.review.lines,
+                })}
+                label={t("people.voice.reviewLabel", { count: person.review.meetings })}
+              />
+            ) : (
+              <Stat value="—" label={t("people.voice.noReviews")} />
+            )}
+          </dl>
+          <div className="mt-3 grid grid-cols-2 gap-4">
+            <ProgressBar
+              label={t("people.training.progress.right")}
+              value={t("people.training.progress.value", right)}
+              part={right}
             />
-          ) : (
-            <Stat value="—" label={t("people.voice.noReviews")} />
-          )}
-        </dl>
+            <ProgressBar
+              label={t("people.training.progress.meetings")}
+              value={t("people.training.progress.value", meetings)}
+              part={meetings}
+            />
+          </div>
+        </>
       )}
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        {state !== "none" && missingMeetings > 0 && (
+          <p className="min-w-0 flex-1 text-[11px] text-tertiary">
+            {t("people.training.progress.needsMeetings", { count: missingMeetings })}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onTrain}
+          disabled={!canTrain}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-brand-solid px-3 py-1.5 text-xs font-medium text-on-solid hover:opacity-90 disabled:opacity-50 disabled:hover:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <Play size={11} />
+          <span dir="auto">
+            {person.isSelf
+              ? t("people.training.trainSelf")
+              : t("people.training.train", { name: person.name })}
+          </span>
+        </button>
+      </div>
     </section>
   );
 }
