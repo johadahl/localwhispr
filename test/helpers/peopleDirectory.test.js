@@ -142,6 +142,21 @@ const people = () =>
     })
   );
 
+const peopleWithUnnamedSpeaker = () => {
+  const transcript = JSON.parse(weekly.transcript);
+  transcript.push({ source: "system", speaker: "spk_9", timestamp: 90, text: "Who am I" });
+  return sortPeople(
+    buildPeople({
+      profiles,
+      states,
+      notes: [{ ...weekly, transcript: JSON.stringify(transcript) }, notRecorded, neverRecorded],
+      mappingsByNote,
+      manifestsByNote,
+      retentionDays: 30,
+    })
+  );
+};
+
 const context = (overrides = {}) => ({
   notes: [weekly, notRecorded, neverRecorded],
   mappingsByNote,
@@ -175,6 +190,53 @@ test("people are voices and invitees of recorded meetings, You first", () => {
   assert.equal(kim.meetings[0].recordingExpiresAt, null);
   assert.equal(olle.meetingCount, 1);
   assert.ok(!list.some((person) => person.name === "Zed"));
+});
+
+test("a meeting lists the other people there, speakers first, never You", () => {
+  const kim = people().find((p) => p.name === "Kim");
+  const meeting = kim.meetings.find((m) => m.noteId === 1);
+  assert.deepEqual(
+    meeting.others.map((o) => [o.name, o.spoke]),
+    [
+      ["Tomas Hiermann", true],
+      ["Olle", false],
+    ]
+  );
+  assert.deepEqual(
+    meeting.others.map((o) => o.key),
+    ["p:7", "e:olle@example.com"]
+  );
+  assert.ok(!meeting.others.some((o) => o.name === "You" || o.name === "Kim"));
+});
+
+test("You's meetings list everyone else", () => {
+  const you = people().find((p) => p.isSelf);
+  assert.deepEqual(
+    you.meetings[0].others.map((o) => [o.name, o.spoke]),
+    [
+      ["Tomas Hiermann", true],
+      ["Kim", false],
+      ["Olle", false],
+    ]
+  );
+});
+
+test("speakers nobody is linked to are counted as unnamed", () => {
+  const before = people().find((p) => p.key === "p:7");
+  assert.equal(before.meetings[0].unnamed, 3);
+  const tomas = peopleWithUnnamedSpeaker().find((p) => p.key === "p:7");
+  assert.equal(tomas.meetings[0].unnamed, 4);
+  const you = peopleWithUnnamedSpeaker().find((p) => p.isSelf);
+  assert.equal(you.meetings[0].unnamed, 4);
+  const kim = people().find((p) => p.name === "Kim");
+  assert.equal(kim.meetings.find((m) => m.noteId === 2).unnamed, 1);
+});
+
+test("each meeting carries its length", () => {
+  const tomas = people().find((p) => p.key === "p:7");
+  assert.equal(tomas.meetings[0].lengthMs, 80_000);
+  const kim = people().find((p) => p.name === "Kim");
+  assert.equal(kim.meetings.find((m) => m.noteId === 2).lengthMs, null);
 });
 
 test("an invitee and a voice with the same email are one person", () => {

@@ -3,6 +3,7 @@ const {
   manifestForLine,
   recordingExpiresAt,
 } = require("./meetingRecordingTimeline");
+const { meetingLengthMs } = require("./meetingLength");
 const { cosine, scorePersonVoice } = require("./voiceMatcher");
 
 const MIN_SUGGESTION_MS = 1500;
@@ -159,6 +160,9 @@ function buildPeople({
         invited: false,
         lines: 0,
         recordingExpiresAt: latest ? recordingExpiresAt(latest, retentionDays) : null,
+        others: [],
+        unnamed: 0,
+        lengthMs: null,
       });
     }
     return person.meetings.get(note.id);
@@ -167,10 +171,15 @@ function buildPeople({
   for (const raw of notes) {
     const note = prepareNote(raw);
     if (note.transcript.length === 0) continue;
+    const linked = new Set();
+    const attend = (person) => {
+      linked.add(person);
+      return meetingOf(person, note);
+    };
     for (const participant of note.participants) {
       const email = normalizeEmail(participant?.email);
       if (participant?.self) {
-        meetingOf(selfPerson, note).invited = true;
+        attend(selfPerson).invited = true;
         continue;
       }
       if (!email) continue;
@@ -184,12 +193,15 @@ function buildPeople({
         const name = normalizeName(person.name);
         if (name && !byName.has(name)) byName.set(name, person);
       }
-      meetingOf(person, note).invited = true;
+      attend(person).invited = true;
     }
     const mappings = mappingsByNote.get(note.id) || new Map();
+    const resolvedSpeakers = new Set();
+    const unresolvedSpeakers = new Set();
     for (const seg of note.transcript) {
       let person = null;
-      if (isSelfLine(seg, mappings)) {
+      const selfLine = isSelfLine(seg, mappings);
+      if (selfLine) {
         person = selfPerson;
       } else {
         const mapping = seg.speaker ? mappings.get(seg.speaker) : null;
@@ -200,10 +212,36 @@ function buildPeople({
           person = byName.get(normalizeName(name)) || null;
         }
       }
+      if (seg?.speaker && !selfLine) {
+        (person ? resolvedSpeakers : unresolvedSpeakers).add(seg.speaker);
+      }
       if (!person) continue;
-      const meeting = meetingOf(person, note);
+      const meeting = attend(person);
       meeting.spoke = true;
       meeting.lines += 1;
+    }
+    let unnamed = 0;
+    for (const speaker of unresolvedSpeakers) {
+      if (!resolvedSpeakers.has(speaker)) unnamed += 1;
+    }
+    const lengthMs = meetingLengthMs(note.transcript);
+    const attendees = [...linked]
+      .filter((person) => person !== selfPerson)
+      .map((person) => ({
+        key: person.key,
+        name: person.name || "",
+        spoke: person.meetings.get(note.id).spoke,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.spoke) - Number(a.spoke) ||
+          a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+      );
+    for (const person of linked) {
+      const meeting = person.meetings.get(note.id);
+      meeting.others = attendees.filter((attendee) => attendee.key !== person.key);
+      meeting.unnamed = unnamed;
+      meeting.lengthMs = lengthMs;
     }
   }
 

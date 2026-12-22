@@ -23,6 +23,12 @@ export interface PersonSummary {
   suggestionCount: number;
 }
 
+export interface MeetingAttendee {
+  key: string;
+  name: string;
+  spoke: boolean;
+}
+
 export interface PersonMeeting {
   noteId: number;
   title: string;
@@ -33,6 +39,9 @@ export interface PersonMeeting {
   invited: boolean;
   lines: number;
   recordingExpiresAt: number | null;
+  others: MeetingAttendee[];
+  unnamed: number;
+  lengthMs: number | null;
 }
 
 export interface VoiceClipItem {
