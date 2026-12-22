@@ -13662,7 +13662,23 @@ class IPCHandlers {
           { error: error.message },
           "acal"
         );
-        return { connected: false, sourceNames: [] };
+        return { connected: false, sourceNames: [], calendars: [] };
+      }
+    });
+
+    ipcMain.handle("acal-set-calendar-selection", async (_event, calendarId, isSelected) => {
+      if (typeof calendarId !== "string" || typeof isSelected !== "boolean") {
+        return { success: false, error: "Invalid calendar selection" };
+      }
+      try {
+        return this.appleCalendarManager.setCalendarSelection(calendarId, isSelected);
+      } catch (error) {
+        debugLogger.error(
+          "Apple Calendar selection update failed",
+          { error: error.message },
+          "acal"
+        );
+        return { success: false, error: error.message };
       }
     });
 

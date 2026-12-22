@@ -242,6 +242,13 @@ const CALENDARS_TABLE_BY_PROVIDER = {
 const CALENDAR_TOKEN_TABLES = ["google_calendar_tokens", "microsoft_calendar_tokens"];
 
 const AVAILABILITY_PROVIDERS = new Set(["google", "microsoft", "apple"]);
+const APPLE_DESELECTED_EVENT_FILTER = `NOT (provider = 'apple' AND EXISTS (
+  SELECT 1 FROM apple_calendars WHERE apple_calendars.id = calendar_events.calendar_id
+    AND apple_calendars.is_selected = 0
+))`;
+
+const APPLE_UNSELECTED_BY_DEFAULT = new Set(["subscription", "birthday"]);
+
 const SELECTED_CALENDAR_EVENT_FILTER = `(
   (provider = 'google' AND EXISTS (
     SELECT 1 FROM google_calendars WHERE google_calendars.id = calendar_events.calendar_id
@@ -1304,6 +1311,12 @@ class DatabaseManager {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `);
+
+      try {
+        this.db.exec("ALTER TABLE apple_calendars ADD COLUMN is_selected INTEGER");
+      } catch (err) {
+        if (!err.message.includes("duplicate column")) throw err;
+      }
 
       try {
         this.db.exec("ALTER TABLE notes ADD COLUMN transcript TEXT");
@@ -5124,7 +5137,7 @@ class DatabaseManager {
       return this.db
         .prepare(
           dedupedEventsQuery(
-            `datetime(start_time) <= datetime('now') AND datetime(end_time) > datetime('now') AND is_all_day = 0 AND status IN ('confirmed', 'tentative') AND ${scope.sql}`
+            `datetime(start_time) <= datetime('now') AND datetime(end_time) > datetime('now') AND is_all_day = 0 AND status IN ('confirmed', 'tentative') AND ${APPLE_DESELECTED_EVENT_FILTER} AND ${scope.sql}`
           )
         )
         .all(...scope.params)
@@ -5188,7 +5201,7 @@ class DatabaseManager {
       return this.db
         .prepare(
           dedupedEventsQuery(
-            `(${includeAllDay ? `(${timed}) OR (${allDay})` : timed}) AND status IN ('confirmed', 'tentative') AND ${scope.sql}`
+            `(${includeAllDay ? `(${timed}) OR (${allDay})` : timed}) AND status IN ('confirmed', 'tentative') AND ${APPLE_DESELECTED_EVENT_FILTER} AND ${scope.sql}`
           )
         )
         .all(...(includeAllDay ? [windowMinutes, windowMinutes] : [windowMinutes]), ...scope.params)
@@ -6123,21 +6136,45 @@ class DatabaseManager {
           .run(...list.map((cal) => cal.id));
 
         const stmt = this.db.prepare(
-          `INSERT INTO apple_calendars (id, title, color, source_name)
-           VALUES (?, ?, ?, ?)
+          `INSERT INTO apple_calendars (id, title, color, source_name, is_selected)
+           VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              color = excluded.color,
-             source_name = excluded.source_name`
+             source_name = excluded.source_name,
+             is_selected = COALESCE(apple_calendars.is_selected, excluded.is_selected)`
         );
         for (const cal of list) {
-          stmt.run(cal.id, cal.title, cal.color || null, cal.source_name || null);
+          stmt.run(
+            cal.id,
+            cal.title,
+            cal.color || null,
+            cal.source_name || null,
+            APPLE_UNSELECTED_BY_DEFAULT.has(cal.kind) ? 0 : 1
+          );
         }
       });
       transaction(calendars);
       return { success: true };
     } catch (error) {
       debugLogger.error("Error saving Apple calendars", { error: error.message }, "acal");
+      throw error;
+    }
+  }
+
+  setAppleCalendarSelection(calendarId, isSelected) {
+    try {
+      if (!this.db) throw new Error("Database not initialized");
+      const result = this.db
+        .prepare("UPDATE apple_calendars SET is_selected = ? WHERE id = ?")
+        .run(isSelected ? 1 : 0, calendarId);
+      return { success: result.changes > 0 };
+    } catch (error) {
+      debugLogger.error(
+        "Error updating Apple calendar selection",
+        { error: error.message },
+        "acal"
+      );
       throw error;
     }
   }

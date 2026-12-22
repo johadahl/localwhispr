@@ -713,7 +713,12 @@
       "permissionDeniedDescription": "يحتاج LocalWhispr إلى الوصول إلى التقويم لاكتشاف الاجتماعات. قم بتمكين LocalWhispr في إعدادات النظام ضمن الخصوصية والأمان ← التقاويم.",
       "openSettings": "فتح إعدادات النظام",
       "connectFailed": "فشل الاتصال",
-      "connectFailedDescription": "حدث خطأ ما أثناء الاتصال بتطبيق Calendar.app. يرجى إعادة تشغيل LocalWhispr والمحاولة مرة أخرى."
+      "connectFailedDescription": "حدث خطأ ما أثناء الاتصال بتطبيق Calendar.app. يرجى إعادة تشغيل LocalWhispr والمحاولة مرة أخرى.",
+      "selection": {
+        "title": "اقتراح الاجتماعات من",
+        "count": "{{selected}} من {{total}}",
+        "description": "تبقى التقويمات غير المحددة متزامنة لربط الملاحظات، لكنها لا تطلب منك التسجيل أبدًا."
+      }
     },
     "api": {
       "description": "إدارة مفاتيح API للوصول البرمجي",

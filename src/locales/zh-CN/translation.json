@@ -3398,7 +3398,12 @@
       "permissionDeniedDescription": "LocalWhispr 需要日历访问权限来检测会议。请在系统设置的「隐私与安全性」→「日历」中启用 LocalWhispr。",
       "openSettings": "打开系统设置",
       "connectFailed": "连接失败",
-      "connectFailedDescription": "连接 Calendar.app 时出错。请重启 LocalWhispr 后重试。"
+      "connectFailedDescription": "连接 Calendar.app 时出错。请重启 LocalWhispr 后重试。",
+      "selection": {
+        "title": "从以下日历推荐会议",
+        "count": "{{selected}} / {{total}}",
+        "description": "未勾选的日历仍会同步以便关联笔记，但不会提示你开始录制。"
+      }
     },
     "api": {
       "description": "管理用于程序访问的 API 密钥",

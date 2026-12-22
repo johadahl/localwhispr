@@ -1133,6 +1133,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   acalConnect: (requestId) => ipcRenderer.invoke("acal-connect", requestId),
   acalDisconnect: () => ipcRenderer.invoke("acal-disconnect"),
   acalGetConnectionStatus: () => ipcRenderer.invoke("acal-get-connection-status"),
+  acalSetCalendarSelection: (calendarId, isSelected) =>
+    ipcRenderer.invoke("acal-set-calendar-selection", calendarId, isSelected),
   openCalendarPrivacySettings: () => ipcRenderer.invoke("open-calendar-privacy-settings"),
 
   // Contacts

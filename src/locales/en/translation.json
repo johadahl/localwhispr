@@ -3417,7 +3417,12 @@
       "permissionDeniedDescription": "LocalWhispr needs calendar access to detect meetings. Enable LocalWhispr in System Settings under Privacy & Security → Calendars.",
       "openSettings": "Open System Settings",
       "connectFailed": "Connection Failed",
-      "connectFailedDescription": "Something went wrong while connecting to Calendar.app. Please restart LocalWhispr and try again."
+      "connectFailedDescription": "Something went wrong while connecting to Calendar.app. Please restart LocalWhispr and try again.",
+      "selection": {
+        "title": "Suggest meetings from",
+        "count": "{{selected}} of {{total}}",
+        "description": "Unticked calendars still sync for linking notes, but never prompt you to record."
+      }
     },
     "api": {
       "description": "Manage API keys for programmatic access",

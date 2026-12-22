@@ -242,6 +242,80 @@ test("tentative Apple events remain visible in upcoming meetings", (t) => {
   db.db.close();
 });
 
+test("unselected Apple calendars stay out of upcoming and active meetings but stay linkable", (t) => {
+  const db = createDb(t);
+  if (!db) return;
+
+  db.saveAppleCalendars([
+    { id: "work", title: "Work", kind: "caldav" },
+    { id: "holidays", title: "Holidays", kind: "subscription" },
+  ]);
+  const now = Date.now();
+  const soon = {
+    start_time: new Date(now + 5 * 60_000).toISOString(),
+    end_time: new Date(now + 35 * 60_000).toISOString(),
+  };
+  const underway = {
+    start_time: new Date(now - 5 * 60_000).toISOString(),
+    end_time: new Date(now + 25 * 60_000).toISOString(),
+  };
+  db.upsertCalendarEvents([
+    appleEvent("work-soon", { calendar_id: "work", ...soon }),
+    appleEvent("holiday-soon", { calendar_id: "holidays", ...soon }),
+    appleEvent("work-now", { calendar_id: "work", ...underway }),
+    appleEvent("holiday-now", { calendar_id: "holidays", ...underway }),
+  ]);
+
+  const upcomingIds = () =>
+    db
+      .getUpcomingEvents(15)
+      .map((event) => event.id)
+      .sort();
+  const activeIds = () =>
+    db
+      .getActiveEvents()
+      .map((event) => event.id)
+      .sort();
+
+  assert.deepEqual(upcomingIds(), ["work-now", "work-soon"]);
+  assert.deepEqual(activeIds(), ["work-now"]);
+  assert.equal(
+    db.getLinkableCalendarEvents().some((event) => event.id === "holiday-soon"),
+    true
+  );
+
+  db.setAppleCalendarSelection("holidays", true);
+  db.setAppleCalendarSelection("work", false);
+  assert.deepEqual(upcomingIds(), ["holiday-now", "holiday-soon"]);
+  assert.deepEqual(activeIds(), ["holiday-now"]);
+  db.db.close();
+});
+
+test("Apple calendar selection survives snapshots and defaults from the calendar kind once", (t) => {
+  const db = createDb(t);
+  if (!db) return;
+
+  db.db.prepare("INSERT INTO apple_calendars (id, title) VALUES (?, ?)").run("legacy", "Legacy");
+  db.saveAppleCalendars([
+    { id: "legacy", title: "Legacy", kind: "birthday" },
+    { id: "home", title: "Home", kind: "local" },
+    { id: "old-helper", title: "No kind" },
+  ]);
+  const selection = () =>
+    Object.fromEntries(db.getAppleCalendars().map((cal) => [cal.id, cal.is_selected]));
+  assert.deepEqual(selection(), { legacy: 0, home: 1, "old-helper": 1 });
+
+  db.setAppleCalendarSelection("legacy", true);
+  db.setAppleCalendarSelection("home", false);
+  db.saveAppleCalendars([
+    { id: "legacy", title: "Legacy renamed", kind: "birthday" },
+    { id: "home", title: "Home", kind: "local" },
+  ]);
+  assert.deepEqual(selection(), { legacy: 1, home: 0 });
+  assert.equal(db.setAppleCalendarSelection("missing", true).success, false);
+  db.db.close();
+});
+
 function insertCalendar(db, provider, id, selected = 1) {
   const table = provider === "google" ? "google_calendars" : "microsoft_calendars";
   db.db

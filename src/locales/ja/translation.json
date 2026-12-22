@@ -3398,7 +3398,12 @@
       "permissionDeniedDescription": "会議を検出するには、LocalWhispr にカレンダーへのアクセスが必要です。システム設定の「プライバシーとセキュリティ」→「カレンダー」で LocalWhispr を有効にしてください。",
       "openSettings": "システム設定を開く",
       "connectFailed": "接続に失敗しました",
-      "connectFailedDescription": "Calendar.app への接続中にエラーが発生しました。LocalWhispr を再起動してもう一度お試しください。"
+      "connectFailedDescription": "Calendar.app への接続中にエラーが発生しました。LocalWhispr を再起動してもう一度お試しください。",
+      "selection": {
+        "title": "ミーティングを提案するカレンダー",
+        "count": "{{selected}} / {{total}}",
+        "description": "チェックを外したカレンダーもノートのリンク用に同期されますが、録音を促すことはありません。"
+      }
     },
     "api": {
       "description": "プログラムからのアクセス用にAPIキーを管理",
