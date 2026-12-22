@@ -323,29 +323,71 @@ test("a voice without an email and an invitee with the same name are listed once
   }
 });
 
-test("You named in another UI language is You, not another attendee", () => {
-  const list = single(
-    {
-      participants: JSON.stringify([{ email: "kim@example.com", displayName: "Kim" }]),
-      transcript: JSON.stringify([
-        { source: "mic", speaker: "you", timestamp: 0, text: "hallo", speakerName: "Du" },
-        { source: "system", speaker: "spk_1", timestamp: 5, text: "bonjour" },
-      ]),
-    },
-    {
-      mappingsByNote: new Map([
-        [9, new Map([["spk_1", { profile_id: null, display_name: "Vous" }]])],
-      ]),
-    }
-  );
-  const you = list.find((p) => p.isSelf);
-  assert.equal(you.meetings[0].spoke, true);
+test("You named in the UI language is You, not another attendee", async () => {
+  const { changeLanguage } = require("../../src/helpers/i18nMain.js");
+  changeLanguage("de");
+  try {
+    const list = single(
+      {
+        participants: JSON.stringify([{ email: "kim@example.com", displayName: "Kim" }]),
+        transcript: JSON.stringify([
+          { source: "mic", speaker: "you", timestamp: 0, text: "hallo", speakerName: "Du" },
+          { source: "system", speaker: "spk_1", timestamp: 5, text: "ja" },
+        ]),
+      },
+      {
+        mappingsByNote: new Map([
+          [9, new Map([["spk_1", { profile_id: null, display_name: "Du" }]])],
+        ]),
+      }
+    );
+    const you = list.find((p) => p.isSelf);
+    assert.equal(you.meetings[0].lines, 2);
+    assert.deepEqual(
+      you.meetings[0].others.map((o) => o.name),
+      ["Kim"]
+    );
+    assert.deepEqual(list.find((p) => p.name === "Kim").meetings[0].others, []);
+  } finally {
+    changeLanguage("en");
+  }
+});
+
+test("a person whose name is another language's You stays that person", async () => {
+  const { changeLanguage } = require("../../src/helpers/i18nMain.js");
+  const tu = {
+    profiles: [{ id: 2, display_name: "Tú", email: null, is_self: 0, clipEmbeddings: [] }],
+    states: new Map([[2, { state: "learning", clipCount: 0, clipMeetingCount: 0, review: null }]]),
+    mappingsByNote: new Map([[9, new Map([["spk_1", { profile_id: 2, display_name: "Tú" }]])]]),
+  };
+  const note = {
+    participants: "[]",
+    transcript: JSON.stringify([
+      { source: "system", speaker: "spk_1", timestamp: 0, text: "hola" },
+      { source: "system", speaker: "spk_1", timestamp: 5, text: "adiós" },
+    ]),
+  };
+  assert.equal(single(note, tu).find((p) => p.key === "p:2").meetings[0].lines, 2);
+  changeLanguage("es");
+  try {
+    assert.equal(single(note, tu).find((p) => p.key === "p:2").meetings[0].lines, 2);
+  } finally {
+    changeLanguage("en");
+  }
+});
+
+test("two different people with the same name each see the other", () => {
+  const list = single({
+    participants: JSON.stringify([
+      { email: "a@example.com", displayName: "Alex Kim" },
+      { email: "b@example.com", displayName: "Alex Kim" },
+    ]),
+    transcript: JSON.stringify([{ source: "mic", speaker: "you", timestamp: 0, text: "hi" }]),
+  });
   assert.deepEqual(
-    you.meetings[0].others.map((o) => o.name),
-    ["Kim"]
+    list.find((p) => p.key === "e:a@example.com").meetings[0].others.map((o) => o.key),
+    ["e:b@example.com"]
   );
-  const kim = list.find((p) => p.name === "Kim");
-  assert.deepEqual(kim.meetings[0].others, []);
 });
 
 test("a speaking voice merged into a silent invitee of the same name keeps 'spoke'", () => {
