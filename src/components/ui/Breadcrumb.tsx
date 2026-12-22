@@ -12,15 +12,22 @@ interface BreadcrumbProps {
   label: string;
   /** From the top level down; the last item is the page that's open. */
   items: BreadcrumbItem[];
+  className?: string;
+  listClassName?: string;
 }
 
 /** "Parent › Current", where each parent is a quiet link back. */
-export function Breadcrumb({ label, items }: BreadcrumbProps): ReactElement {
+export function Breadcrumb({
+  label,
+  items,
+  className,
+  listClassName,
+}: BreadcrumbProps): ReactElement {
   return (
-    <nav aria-label={label} className="mb-2">
-      <ol className="flex items-center gap-1 text-xs leading-none">
+    <nav aria-label={label} className={className ?? "mb-2"}>
+      <ol className={cn("flex items-center gap-1 text-xs leading-none", listClassName)}>
         {items.map((item, index) => (
-          <Fragment key={item.label}>
+          <Fragment key={`${index}:${item.label}`}>
             {index > 0 && (
               <li aria-hidden="true" className="text-secondary/50">
                 <ChevronRight className="h-3 w-3 rtl:rotate-180" />

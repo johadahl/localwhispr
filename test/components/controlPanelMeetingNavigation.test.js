@@ -71,7 +71,7 @@ function electronApi(navigation, calls) {
   });
 }
 
-async function mount(t, navigation, apiOverrides = {}, mockModules = {}) {
+async function mount(t, navigation, apiOverrides = {}, mockModules = {}, windowOverrides = {}) {
   let root;
   const unmount = async () => {
     const mounted = root;
@@ -92,6 +92,7 @@ async function mount(t, navigation, apiOverrides = {}, mockModules = {}) {
       electronAPI: Object.assign(electronApi(navigation, calls), apiOverrides),
       setTimeout: (fn, ms) => setTimeout(fn, ms),
       clearTimeout: (id) => clearTimeout(id),
+      ...windowOverrides,
     },
   });
   const container = installHostDom(t);
@@ -478,4 +479,135 @@ test("History retry cleans Sarvam's English output and translates it back to a H
   updates.length = 0;
   await React.act(async () => globalThis.__historyRetry(1));
   assert.deepEqual(updates, ["会議の資料です。"]);
+});
+
+const PEOPLE_MOCKS = {
+  "./ControlPanelSidebar": `
+    export default function ControlPanelSidebar(props) {
+      globalThis.__sidebarProps = props;
+      return null;
+    }`,
+  "./ControlPanelTopBar": `
+    export default function ControlPanelTopBar(props) {
+      globalThis.__topBarProps = props;
+      return props.actions ?? null;
+    }`,
+  "./people/PeopleView": `
+    export default function PeopleView(props) {
+      globalThis.__peopleProps = props;
+      globalThis.__peopleMounts = (globalThis.__peopleMounts ?? 0) + 1;
+      return null;
+    }`,
+};
+
+const FROM = {
+  personKey: "p:3",
+  personName: "Maja",
+  personEmail: "maja@example.com",
+  tab: "meetings",
+  filters: { query: "plan", role: "spoke", withKey: "p:4" },
+};
+
+async function openMeetingFromPeople(t, windowOverrides = {}) {
+  const calls = await mount(t, null, {}, PEOPLE_MOCKS, windowOverrides);
+  t.after(() => {
+    delete globalThis.__sidebarProps;
+    delete globalThis.__topBarProps;
+    delete globalThis.__peopleProps;
+    delete globalThis.__peopleMounts;
+  });
+  await until(() => globalThis.__sidebarProps);
+  await React.act(async () => globalThis.__sidebarProps.onViewChange("people"));
+  await until(() => globalThis.__peopleProps);
+  assert.equal(globalThis.__peopleProps.restore, null);
+  await React.act(async () =>
+    globalThis.__peopleProps.onOpenNote(
+      { noteId: 9, folderId: null, spaceId: 1, title: "Standup" },
+      FROM
+    )
+  );
+  await until(() => globalThis.__notesProps?.backToPerson);
+  return calls;
+}
+
+test("a meeting opened from People offers the pill and the breadcrumb back", async (t) => {
+  const calls = await openMeetingFromPeople(t);
+  const store = await calls.vite.ssrLoadModule("/stores/noteStore.ts");
+  assert.equal(store.getActiveNoteIdValue(), 9);
+  const pill = globalThis.__notesProps.backToPerson;
+  assert.equal(pill.noteId, 9);
+  assert.equal(pill.name, "Maja");
+  assert.equal(pill.email, "maja@example.com");
+  const crumb = globalThis.__topBarProps.breadcrumb;
+  assert.ok(crumb, "the top bar shows a breadcrumb");
+  const items = crumb.props.items;
+  assert.deepEqual(
+    items.map((item) => typeof item.onSelect),
+    ["function", "function", "undefined"]
+  );
+  assert.equal(items[1].label, "Maja");
+
+  await React.act(async () => pill.onBack());
+  await until(() => globalThis.__peopleProps?.restore);
+  assert.deepEqual(globalThis.__peopleProps.restore, {
+    personKey: "p:3",
+    tab: "meetings",
+    filters: FROM.filters,
+    noteId: 9,
+  });
+  assert.equal(globalThis.__topBarProps.breadcrumb, null);
+  await React.act(async () => globalThis.__peopleProps.onRestored());
+  assert.equal(globalThis.__peopleProps.restore, null, "the restore is used once");
+});
+
+test("⌘[ goes back to the person, but not while typing", async (t) => {
+  const keydown = new Set();
+  await openMeetingFromPeople(t, {
+    addEventListener: (type, listener) => type === "keydown" && keydown.add(listener),
+    removeEventListener: (type, listener) => type === "keydown" && keydown.delete(listener),
+  });
+  const press = (target, over = {}) =>
+    React.act(async () => {
+      const event = {
+        key: "[",
+        metaKey: true,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        target,
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+        ...over,
+      };
+      for (const listener of [...keydown]) listener(event);
+      return event;
+    });
+  assert.ok(keydown.size > 0, "the panel listens for keys");
+  await press({ tagName: "TEXTAREA", closest: () => null });
+  await press({ tagName: "DIV", isContentEditable: true, closest: () => null });
+  await press({ tagName: "BODY", closest: () => null }, { shiftKey: true });
+  assert.ok(globalThis.__notesProps.backToPerson, "typing in the note stays on the note");
+  const event = await press({ tagName: "BODY", closest: () => null });
+  await until(() => globalThis.__peopleProps?.restore);
+  assert.equal(globalThis.__peopleProps.restore.personKey, "p:3");
+  assert.equal(event.defaultPrevented, true);
+});
+
+test("opening another note or leaving Notes drops the way back", async (t) => {
+  const calls = await openMeetingFromPeople(t);
+  const store = await calls.vite.ssrLoadModule("/stores/noteStore.ts");
+  await React.act(async () => store.setActiveNoteId(123));
+  await until(() => globalThis.__notesProps.backToPerson === null);
+  assert.equal(globalThis.__topBarProps.breadcrumb, null);
+  await React.act(async () => store.setActiveNoteId(9));
+  assert.equal(
+    globalThis.__notesProps.backToPerson,
+    null,
+    "coming back to the note doesn't revive it"
+  );
+  await React.act(async () => globalThis.__sidebarProps.onViewChange("people"));
+  await until(() => globalThis.__peopleProps);
+  assert.equal(globalThis.__peopleProps.restore, null);
 });

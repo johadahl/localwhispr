@@ -22,6 +22,7 @@ interface ControlPanelTopBarProps {
   onExitSidePanel: () => void;
   /** Global actions, right of the search bar; hidden with it in the side-panel layout. */
   actions?: React.ReactNode;
+  breadcrumb?: React.ReactNode;
 }
 
 export default function ControlPanelTopBar({
@@ -34,6 +35,7 @@ export default function ControlPanelTopBar({
   isSidePanelLayout,
   onExitSidePanel,
   actions,
+  breadcrumb,
 }: ControlPanelTopBarProps) {
   const { t } = useTranslation();
   // With the sidebar out of the way the container's start edge sits under the
@@ -81,10 +83,16 @@ export default function ControlPanelTopBar({
             >
               <PanelLeftClose size={16} className={toggleIconClass} />
             </button>
-            {/* Global h1 styles are display-sized; this is chrome, so pin it down. */}
-            <h1 className="truncate text-sm! font-medium! leading-none! tracking-normal! text-primary">
-              {title}
-            </h1>
+            {breadcrumb ? (
+              <div data-no-window-drag="" style={noDragStyle} className="flex min-w-0">
+                {breadcrumb}
+              </div>
+            ) : (
+              /* Global h1 styles are display-sized; this is chrome, so pin it down. */
+              <h1 className="truncate text-sm! font-medium! leading-none! tracking-normal! text-primary">
+                {title}
+              </h1>
+            )}
           </>
         )}
       </div>

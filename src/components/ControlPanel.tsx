@@ -74,6 +74,7 @@ import {
   getActiveNoteIdValue,
   getNoteFromStore,
   useActiveNoteId,
+  useActiveNote,
   initializeNotes,
   subscribeMeetingNotificationFolders,
 } from "../stores/noteStore";
@@ -104,6 +105,10 @@ import { useModalGate } from "../stores/modalGateStore";
 import type { SkillChatRequest, SkillChatStart, SkillOpenRequest } from "../types/skills";
 import type { SourceNote } from "./chat/useSourceNote";
 import type { MeetingStartSource } from "../types/electron";
+import type { PersonMeeting } from "../types/people";
+import type { PeopleOpenedFrom, PeopleRestore } from "./people/PeopleView";
+import { isBackShortcut, keepsPeopleReturn, type PeopleReturn } from "./people/peopleReturn";
+import { Breadcrumb } from "./ui/Breadcrumb";
 
 const SIDEBAR_WIDTH_PX = 192;
 
@@ -218,23 +223,47 @@ export default function ControlPanel({
     loadTranscriptions();
   }, [loadTranscriptions]);
 
+  const closeOverlays = useCallback(() => {
+    settingsNavigation.getState().setSettingsOpen(false);
+    setShowSearch(false);
+  }, [settingsNavigation]);
+  const [peopleReturn, setPeopleReturn] = useState<PeopleReturn | null>(null);
+  const [peopleRestore, setPeopleRestore] = useState<PeopleRestore | null>(null);
+  const peopleReturnRef = useRef<PeopleReturn | null>(null);
+  peopleReturnRef.current = peopleReturn;
+  const goBackToPerson = useCallback(() => {
+    const target = peopleReturnRef.current;
+    if (!target) return;
+    setPeopleRestore({
+      personKey: target.personKey,
+      tab: target.tab,
+      filters: target.filters,
+      noteId: target.noteId,
+    });
+    setPeopleReturn(null);
+    closeOverlays();
+    setActiveView("people");
+  }, [closeOverlays]);
+  const handlePeopleRestored = useCallback(() => setPeopleRestore(null), []);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === "k") {
         e.preventDefault();
         setShowSearch(true);
+        return;
+      }
+      if (peopleReturnRef.current && isBackShortcut(e)) {
+        e.preventDefault();
+        goBackToPerson();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [goBackToPerson]);
 
   // A ref, not a per-run flag: StrictMode's remount must not cancel the first drain.
   const meetingNavigationMounted = useRef(false);
-  const closeOverlays = useCallback(() => {
-    settingsNavigation.getState().setSettingsOpen(false);
-    setShowSearch(false);
-  }, [settingsNavigation]);
   const meetingNoteSession = useMeetingNoteSession(activeView, activeNoteId);
   useEffect(() => {
     meetingNavigationMounted.current = true;
@@ -433,6 +462,32 @@ export default function ControlPanel({
     },
     [closeOverlays]
   );
+  const openMeetingFromPeople = useCallback(
+    (meeting: PersonMeeting, from: PeopleOpenedFrom) => {
+      setPeopleReturn({ ...from, noteId: meeting.noteId });
+      openNoteInNotes(meeting.noteId, meeting.folderId, meeting.spaceId);
+    },
+    [openNoteInNotes]
+  );
+  useEffect(() => {
+    if (peopleReturn && !keepsPeopleReturn(peopleReturn, activeView, activeNoteId)) {
+      setPeopleReturn(null);
+    }
+  }, [peopleReturn, activeView, activeNoteId]);
+  const activeNote = useActiveNote();
+  const peopleBreadcrumb =
+    peopleReturn && activeView === "personal-notes" ? (
+      <Breadcrumb
+        label={t("people.back.trail")}
+        className="min-w-0"
+        listClassName="min-w-0 text-sm [&>li:last-child]:min-w-0 [&>li:last-child]:truncate"
+        items={[
+          { label: t("sidebar.people"), onSelect: goBackToPerson },
+          { label: peopleReturn.personName, onSelect: goBackToPerson },
+          { label: activeNote?.title?.trim() || t("people.untitledMeeting") },
+        ]}
+      />
+    ) : null;
   const openChatSourceNote = useCallback(
     (note: SourceNote) => openNoteInNotes(note.id, note.folderId, note.spaceId),
     [openNoteInNotes]
@@ -962,6 +1017,7 @@ export default function ControlPanel({
               onOpenSearch={() => setShowSearch(true)}
               isSidePanelLayout={isSidePanelLayout}
               onExitSidePanel={handleExitSidePanel}
+              breadcrumb={peopleBreadcrumb}
               actions={
                 <div className="flex items-center gap-2">
                   <NewNoteMenu
@@ -1016,12 +1072,26 @@ export default function ControlPanel({
                     meetingRecordingRequest={meetingRecordingRequest}
                     canAutoStartMeeting={canAutoStartMeeting}
                     onMeetingRecordingRequestHandled={handleMeetingRecordingRequestHandled}
+                    backToPerson={
+                      peopleReturn
+                        ? {
+                            noteId: peopleReturn.noteId,
+                            name: peopleReturn.personName,
+                            email: peopleReturn.personEmail ?? null,
+                            onBack: goBackToPerson,
+                          }
+                        : null
+                    }
                   />
                 </Suspense>
               )}
               {activeView === "people" && (
                 <Suspense fallback={null}>
-                  <PeopleView onOpenNote={openNoteInNotes} />
+                  <PeopleView
+                    onOpenNote={openMeetingFromPeople}
+                    restore={peopleRestore}
+                    onRestored={handlePeopleRestored}
+                  />
                 </Suspense>
               )}
               {activeView === "dictionary" && (
