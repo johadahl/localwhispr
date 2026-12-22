@@ -271,6 +271,33 @@ test("an existing person and the meeting's invitees are listed", { skip }, async
   assert.equal(kim.suggestionCount, 2);
 });
 
+test("meeting summaries are excerpts read only for the notes asked", { skip }, async (t) => {
+  const { raw, service } = await setup(t);
+  raw
+    .prepare("UPDATE notes SET enhanced_content = ? WHERE id = 1")
+    .run("## Summary\n- Agreed the plan.");
+  assert.deepEqual(service.meetingSummaries([1, 999, "x"]), { 1: "Agreed the plan.", 999: null });
+});
+
+test("meeting summaries skip deleted notes, repeats and bad ids", { skip }, async (t) => {
+  const { raw, service } = await setup(t);
+  raw
+    .prepare(
+      "INSERT INTO notes (id, title, enhanced_content, deleted_at) VALUES (2, 'Gone', '## S\nHidden.', '2026-12-11 09:00:00'), (3, 'Plain', NULL, NULL)"
+    )
+    .run();
+  raw.prepare("UPDATE notes SET enhanced_content = '## S\nKept.' WHERE id = 1").run();
+  assert.deepEqual(service.meetingSummaries([1, 1, 2, 3, 1.5, 0, -4, null, "2"]), {
+    1: "Kept.",
+    2: null,
+    3: null,
+  });
+  assert.deepEqual(service.meetingSummaries([]), {});
+  assert.deepEqual(service.meetingSummaries("1"), {});
+  const many = Array.from({ length: 600 }, (_, index) => index + 1);
+  assert.equal(Object.keys(service.meetingSummaries(many)).length, 500);
+});
+
 test(
   "It's Tomas fixes the line, makes a clip and counts as a right review",
   { skip },

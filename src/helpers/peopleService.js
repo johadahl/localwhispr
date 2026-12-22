@@ -23,11 +23,13 @@ const {
   toEpoch,
   trackRange,
 } = require("./meetingRecordingTimeline");
+const { summaryExcerpt } = require("./meetingSummaryExcerpt");
 
 const LINE_MARGIN_MS = 250;
 const MAX_LINE_AUDIO_MS = 60000;
 const UNDO_LIMIT = 20;
 const SLICE_MS = 8;
+const MAX_SUMMARY_NOTES = 500;
 
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 const SUPERSEDED = Symbol("superseded");
@@ -530,6 +532,23 @@ class PeopleService {
   lineHints(noteId) {
     if (!Number.isInteger(noteId) || this.isNoteRecording(noteId)) return [];
     return lineHints(noteId, this._context().queue);
+  }
+
+  meetingSummaries(noteIds) {
+    if (!Array.isArray(noteIds)) return {};
+    const ids = [...new Set(noteIds.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(
+      0,
+      MAX_SUMMARY_NOTES
+    );
+    if (!ids.length) return {};
+    const summaries = Object.fromEntries(ids.map((id) => [id, null]));
+    const rows = this.db
+      .prepare(
+        `SELECT id, enhanced_content FROM notes WHERE deleted_at IS NULL AND id IN (${ids.map(() => "?").join(", ")})`
+      )
+      .all(...ids);
+    for (const row of rows) summaries[row.id] = summaryExcerpt(row.enhanced_content);
+    return summaries;
   }
 
   moveLines({ noteId, lineKeys, to } = {}) {

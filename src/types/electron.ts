@@ -2869,6 +2869,9 @@ declare global {
         key: string,
         options?: { recentGroupKeys?: string[] }
       ) => Promise<PeopleResult & { person?: PersonDetail }>;
+      peopleMeetingSummaries?: (
+        noteIds: number[]
+      ) => Promise<{ success: boolean; summaries?: Record<number, string | null>; error?: string }>;
       peopleAnswerSuggestion?: (request: {
         key: string;
         suggestion: QueueCard;

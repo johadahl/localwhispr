@@ -14468,6 +14468,10 @@ class IPCHandlers {
       );
       return person ? { success: true, person } : { success: false, error: "person_not_found" };
     });
+    peopleCall("people-meeting-summaries", (_event, noteIds) => ({
+      success: true,
+      summaries: this.peopleService.meetingSummaries(noteIds),
+    }));
     peopleCall("people-answer-suggestion", async (_event, request = {}) => {
       const result = await this.peopleService.answer(request);
       this.broadcastUpdatedProfileNotes();
