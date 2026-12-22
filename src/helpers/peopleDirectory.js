@@ -3,6 +3,9 @@ const {
   manifestForLine,
   recordingExpiresAt,
 } = require("./meetingRecordingTimeline");
+const { meetingLengthMs } = require("./meetingLength");
+const { NON_PERSON_CALENDAR_ADDRESS } = require("./eventAttendees");
+const { i18nMain, SUPPORTED_UI_LANGUAGES } = require("./i18nMain");
 const { cosine, scorePersonVoice } = require("./voiceMatcher");
 
 const MIN_SUGGESTION_MS = 1500;
@@ -28,6 +31,20 @@ const normalizeName = (name) =>
     .trim()
     .toLowerCase();
 const isYouName = (name) => normalizeName(name) === "you";
+let youLabels = null;
+const isYouLabel = (name) => {
+  if (!youLabels) {
+    youLabels = new Set(["you"]);
+    for (const language of SUPPORTED_UI_LANGUAGES) {
+      const t = i18nMain.getFixedT(language);
+      for (const key of ["notes.speaker.you", "transcript.speaker.you"]) {
+        const label = normalizeName(t(key));
+        if (label && label !== key) youLabels.add(label);
+      }
+    }
+  }
+  return youLabels.has(normalizeName(name));
+};
 const profileKey = (id) => `p:${id}`;
 const emailKey = (email) => `e:${normalizeEmail(email)}`;
 
@@ -159,6 +176,9 @@ function buildPeople({
         invited: false,
         lines: 0,
         recordingExpiresAt: latest ? recordingExpiresAt(latest, retentionDays) : null,
+        others: [],
+        unnamed: 0,
+        lengthMs: null,
       });
     }
     return person.meetings.get(note.id);
@@ -167,13 +187,20 @@ function buildPeople({
   for (const raw of notes) {
     const note = prepareNote(raw);
     if (note.transcript.length === 0) continue;
+    const linked = new Set();
+    const attend = (person) => {
+      linked.add(person);
+      return meetingOf(person, note);
+    };
     for (const participant of note.participants) {
       const email = normalizeEmail(participant?.email);
       if (participant?.self) {
-        meetingOf(selfPerson, note).invited = true;
+        attend(selfPerson).invited = true;
         continue;
       }
-      if (!email) continue;
+      if (!email || participant.resource === true || NON_PERSON_CALENDAR_ADDRESS.test(email)) {
+        continue;
+      }
       let person = byEmail.get(email);
       if (!person) {
         person = ensure(emailKey(email), {
@@ -184,26 +211,92 @@ function buildPeople({
         const name = normalizeName(person.name);
         if (name && !byName.has(name)) byName.set(name, person);
       }
-      meetingOf(person, note).invited = true;
+      attend(person).invited = true;
     }
     const mappings = mappingsByNote.get(note.id) || new Map();
+    const resolvedSpeakers = new Set();
+    const unresolvedSpeakers = new Set();
+    const namedOnly = new Map();
     for (const seg of note.transcript) {
       let person = null;
-      if (isSelfLine(seg, mappings)) {
+      let name = null;
+      const selfLine = isSelfLine(seg, mappings);
+      if (selfLine) {
         person = selfPerson;
       } else {
         const mapping = seg.speaker ? mappings.get(seg.speaker) : null;
-        const name = resolvedName(seg, mappings);
+        name = resolvedName(seg, mappings);
         if (mapping?.profile_id != null && people.has(profileKey(mapping.profile_id))) {
           person = people.get(profileKey(mapping.profile_id));
         } else if (name) {
           person = byName.get(normalizeName(name)) || null;
         }
       }
+      if (!person && name && isYouLabel(name)) person = selfPerson;
+      if (!person && name && normalizeName(name)) {
+        const key = `n:${normalizeName(name)}`;
+        if (!namedOnly.has(key)) namedOnly.set(key, { key, name, spoke: true });
+        if (seg?.speaker) resolvedSpeakers.add(seg.speaker);
+        continue;
+      }
+      if (seg?.speaker && !selfLine) {
+        (person ? resolvedSpeakers : unresolvedSpeakers).add(seg.speaker);
+      }
       if (!person) continue;
-      const meeting = meetingOf(person, note);
+      const meeting = attend(person);
       meeting.spoke = true;
       meeting.lines += 1;
+    }
+    let unnamed = 0;
+    for (const speaker of unresolvedSpeakers) {
+      if (!resolvedSpeakers.has(speaker)) unnamed += 1;
+    }
+    attend(selfPerson);
+    const lengthMs = meetingLengthMs(note.transcript);
+    const linkedOthers = [...linked].filter((person) => person !== selfPerson);
+    const linkedNames = new Set(linkedOthers.map((person) => normalizeName(person.name)));
+    const emailedNames = new Map();
+    for (const person of linkedOthers) {
+      if (!person.email) continue;
+      const name = normalizeName(person.name);
+      emailedNames.set(name, (emailedNames.get(name) || 0) + 1);
+    }
+    const merged = linkedOthers.filter(
+      (person) => !person.email && emailedNames.get(normalizeName(person.name)) === 1
+    );
+    const mergedSpoke = new Set(
+      merged
+        .filter((person) => person.meetings.get(note.id).spoke)
+        .map((person) => normalizeName(person.name))
+    );
+    const attendees = [
+      ...linkedOthers
+        .filter((person) => !merged.includes(person))
+        .map((person) => ({
+          key: person.key,
+          name: person.name || "",
+          spoke: person.meetings.get(note.id).spoke || mergedSpoke.has(normalizeName(person.name)),
+        })),
+      ...[...namedOnly.values()].filter((entry) => !linkedNames.has(normalizeName(entry.name))),
+    ].sort(
+      (a, b) =>
+        Number(b.spoke) - Number(a.spoke) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+    );
+    for (const person of linked) {
+      const meeting = person.meetings.get(note.id);
+      const ownName = person === selfPerson ? "" : normalizeName(person.name);
+      meeting.others = attendees.filter(
+        (attendee) =>
+          attendee.key !== person.key &&
+          !(
+            ownName &&
+            normalizeName(attendee.name) === ownName &&
+            (!person.email || !people.get(attendee.key)?.email)
+          )
+      );
+      meeting.unnamed = unnamed;
+      meeting.lengthMs = lengthMs;
     }
   }
 

@@ -5008,6 +5008,11 @@
       "description": "Голосовые фрагменты удаляются, и приложение перестаёт узнавать этот голос. Имена, уже указанные в расшифровках, сохранятся.",
       "confirm": "Удалить"
     },
+    "tabs": {
+      "meetings": "Встречи",
+      "voice": "Голос",
+      "label": "Разделы о человеке"
+    },
     "voice": {
       "title": "Голос",
       "confident": "Уверенно · называет «{{name}}» автоматически",
@@ -5026,15 +5031,60 @@
       "noReviews": "проверок пока нет"
     },
     "meetings": {
-      "title": "Встречи",
       "empty": "Нет записанных встреч.",
-      "spoke": "говорил(а)",
-      "invitedOnly": "приглашён(а), не говорил(а)",
       "recordingKept_one": "запись хранится ещё {{count}} день",
       "recordingKept_few": "запись хранится ещё {{count}} дня",
       "recordingKept_many": "запись хранится ещё {{count}} дней",
       "recordingKept_other": "запись хранится ещё {{count}} дня",
-      "recordingDeleted": "запись удалена"
+      "recordingDeleted": "запись удалена",
+      "statsTogether_one": "{{count}} встреча · {{duration}} вместе · первая встреча {{date}}",
+      "statsTogether_few": "{{count}} встречи · {{duration}} вместе · первая встреча {{date}}",
+      "statsTogether_many": "{{count}} встреч · {{duration}} вместе · первая встреча {{date}}",
+      "statsTogether_other": "{{count}} встречи · {{duration}} вместе · первая встреча {{date}}",
+      "statsRecorded_one": "{{count}} встреча · {{duration}} записи с {{date}}",
+      "statsRecorded_few": "{{count}} встречи · {{duration}} записи с {{date}}",
+      "statsRecorded_many": "{{count}} встреч · {{duration}} записи с {{date}}",
+      "statsRecorded_other": "{{count}} встречи · {{duration}} записи с {{date}}",
+      "statsCount_one": "{{count}} встреча с {{date}}",
+      "statsCount_few": "{{count}} встречи с {{date}}",
+      "statsCount_many": "{{count}} встреч с {{date}}",
+      "statsCount_other": "{{count}} встречи с {{date}}",
+      "statsOnly_one": "{{count}} встреча",
+      "statsOnly_few": "{{count}} встречи",
+      "statsOnly_many": "{{count}} встреч",
+      "statsOnly_other": "{{count}} встречи",
+      "durationHours": "{{hours}} ч",
+      "durationMinutes": "{{minutes}} мин",
+      "durationHoursMinutes": "{{hours}} ч {{minutes}} мин",
+      "search": "Поиск по встречам: {{name}}",
+      "searchSelf": "Поиск по вашим встречам",
+      "filterLabel": "Участие",
+      "filterAll": "Все {{count}}",
+      "filterSpoke": "Говорил(а) {{count}}",
+      "filterInvited": "Только приглашён(а) {{count}}",
+      "togetherWith": "Вместе с",
+      "meetMost": "С кем вы встречаетесь чаще всего",
+      "with": "С участием: {{list}}",
+      "justYouAnd": "Только вы и {{name}}",
+      "justYou": "Только вы",
+      "moreNamed_one": "ещё {{count}}",
+      "moreNamed_few": "ещё {{count}}",
+      "moreNamed_many": "ещё {{count}}",
+      "moreNamed_other": "ещё {{count}}",
+      "unnamedCount_one": "{{count}} без имени",
+      "unnamedCount_few": "{{count}} без имени",
+      "unnamedCount_many": "{{count}} без имени",
+      "unnamedCount_other": "{{count}} без имени",
+      "noSummary": "ИИ-сводки пока нет. Откройте встречу, чтобы её создать.",
+      "spokeLines_one": "{{name}} говорил(а) · {{count}} реплика",
+      "spokeLines_few": "{{name}} говорил(а) · {{count}} реплики",
+      "spokeLines_many": "{{name}} говорил(а) · {{count}} реплик",
+      "spokeLines_other": "{{name}} говорил(а) · {{count}} реплики",
+      "invitedChip": "Приглашён(а) · не говорил(а)",
+      "undated": "Без даты",
+      "noMatches": "Подходящих встреч нет",
+      "noMatchesHint": "Попробуйте другое слово или сбросьте фильтры.",
+      "clearFilters": "Сбросить фильтры"
     },
     "clips": {
       "title": "Голосовые фрагменты",
@@ -5141,6 +5191,10 @@
       },
       "unverified": "Не проверено",
       "loadingNext": "Загружается следующий фрагмент…"
+    },
+    "back": {
+      "trail": "Навигационная цепочка",
+      "tooltip": "Назад: {{name}} (⌘[)"
     }
   }
 }

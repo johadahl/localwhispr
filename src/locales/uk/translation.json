@@ -5008,6 +5008,11 @@
       "description": "Голосові фрагменти видаляються, і застосунок перестає впізнавати цей голос. Імена, які вже є в розшифровках, залишаться.",
       "confirm": "Видалити"
     },
+    "tabs": {
+      "meetings": "Зустрічі",
+      "voice": "Голос",
+      "label": "Розділи про людину"
+    },
     "voice": {
       "title": "Голос",
       "confident": "Впевнено · називає «{{name}}» автоматично",
@@ -5026,15 +5031,60 @@
       "noReviews": "перевірок ще немає"
     },
     "meetings": {
-      "title": "Зустрічі",
       "empty": "Немає записаних зустрічей.",
-      "spoke": "говорив(-ла)",
-      "invitedOnly": "запрошено, не говорив(-ла)",
       "recordingKept_one": "запис зберігається ще {{count}} день",
       "recordingKept_few": "запис зберігається ще {{count}} дні",
       "recordingKept_many": "запис зберігається ще {{count}} днів",
       "recordingKept_other": "запис зберігається ще {{count}} дня",
-      "recordingDeleted": "запис видалено"
+      "recordingDeleted": "запис видалено",
+      "statsTogether_one": "{{count}} зустріч · {{duration}} разом · перша зустріч {{date}}",
+      "statsTogether_few": "{{count}} зустрічі · {{duration}} разом · перша зустріч {{date}}",
+      "statsTogether_many": "{{count}} зустрічей · {{duration}} разом · перша зустріч {{date}}",
+      "statsTogether_other": "{{count}} зустрічі · {{duration}} разом · перша зустріч {{date}}",
+      "statsRecorded_one": "{{count}} зустріч · {{duration}} запису з {{date}}",
+      "statsRecorded_few": "{{count}} зустрічі · {{duration}} запису з {{date}}",
+      "statsRecorded_many": "{{count}} зустрічей · {{duration}} запису з {{date}}",
+      "statsRecorded_other": "{{count}} зустрічі · {{duration}} запису з {{date}}",
+      "statsCount_one": "{{count}} зустріч з {{date}}",
+      "statsCount_few": "{{count}} зустрічі з {{date}}",
+      "statsCount_many": "{{count}} зустрічей з {{date}}",
+      "statsCount_other": "{{count}} зустрічі з {{date}}",
+      "statsOnly_one": "{{count}} зустріч",
+      "statsOnly_few": "{{count}} зустрічі",
+      "statsOnly_many": "{{count}} зустрічей",
+      "statsOnly_other": "{{count}} зустрічі",
+      "durationHours": "{{hours}} год",
+      "durationMinutes": "{{minutes}} хв",
+      "durationHoursMinutes": "{{hours}} год {{minutes}} хв",
+      "search": "Пошук у зустрічах: {{name}}",
+      "searchSelf": "Пошук у ваших зустрічах",
+      "filterLabel": "Участь",
+      "filterAll": "Усі {{count}}",
+      "filterSpoke": "Говорив(-ла) {{count}}",
+      "filterInvited": "Лише запрошено {{count}}",
+      "togetherWith": "Разом із",
+      "meetMost": "З ким ви зустрічаєтеся найчастіше",
+      "with": "За участі: {{list}}",
+      "justYouAnd": "Лише ви та {{name}}",
+      "justYou": "Лише ви",
+      "moreNamed_one": "ще {{count}}",
+      "moreNamed_few": "ще {{count}}",
+      "moreNamed_many": "ще {{count}}",
+      "moreNamed_other": "ще {{count}}",
+      "unnamedCount_one": "{{count}} без імені",
+      "unnamedCount_few": "{{count}} без імені",
+      "unnamedCount_many": "{{count}} без імені",
+      "unnamedCount_other": "{{count}} без імені",
+      "noSummary": "Підсумку ШІ ще немає. Відкрийте зустріч, щоб його створити.",
+      "spokeLines_one": "{{name}} говорив(-ла) · {{count}} репліка",
+      "spokeLines_few": "{{name}} говорив(-ла) · {{count}} репліки",
+      "spokeLines_many": "{{name}} говорив(-ла) · {{count}} реплік",
+      "spokeLines_other": "{{name}} говорив(-ла) · {{count}} репліки",
+      "invitedChip": "Запрошено · не говорив(-ла)",
+      "undated": "Без дати",
+      "noMatches": "Відповідних зустрічей немає",
+      "noMatchesHint": "Спробуйте інше слово або скиньте фільтри.",
+      "clearFilters": "Скинути фільтри"
     },
     "clips": {
       "title": "Голосові фрагменти",
@@ -5141,6 +5191,10 @@
       },
       "unverified": "Не перевірено",
       "loadingNext": "Завантаження наступного фрагмента…"
+    },
+    "back": {
+      "trail": "Навігаційний шлях",
+      "tooltip": "Назад: {{name}} (⌘[)"
     }
   }
 }

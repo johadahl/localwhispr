@@ -470,6 +470,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getSpeakerProfiles: () => ipcRenderer.invoke("get-speaker-profiles"),
   peopleList: () => ipcRenderer.invoke("people-list"),
   peopleGet: (key, options) => ipcRenderer.invoke("people-get", key, options),
+  peopleMeetingSummaries: (noteIds) => ipcRenderer.invoke("people-meeting-summaries", noteIds),
   peopleAnswerSuggestion: (request) => ipcRenderer.invoke("people-answer-suggestion", request),
   peopleUndoAnswer: (undoId) => ipcRenderer.invoke("people-undo-answer", undoId),
   peopleGroupVoices: (noteId, namedName) =>

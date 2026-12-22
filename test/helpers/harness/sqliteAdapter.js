@@ -38,6 +38,7 @@ const SPEAKER_SCHEMA = `
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL DEFAULT '',
+    enhanced_content TEXT,
     transcript TEXT,
     participants TEXT,
     note_type TEXT DEFAULT 'personal',

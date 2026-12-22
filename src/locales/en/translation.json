@@ -4922,6 +4922,11 @@
       "description": "Their voice clips are deleted and the app stops recognizing them. Names already in your transcripts stay.",
       "confirm": "Delete"
     },
+    "tabs": {
+      "meetings": "Meetings",
+      "voice": "Voice",
+      "label": "Person sections"
+    },
     "voice": {
       "title": "Voice",
       "confident": "Confident · names {{name}} automatically",
@@ -4938,13 +4943,44 @@
       "noReviews": "no reviews yet"
     },
     "meetings": {
-      "title": "Meetings",
       "empty": "No recorded meetings.",
-      "spoke": "spoke",
-      "invitedOnly": "invited, didn't speak",
       "recordingKept_one": "recording kept {{count}} more day",
       "recordingKept_other": "recording kept {{count}} more days",
-      "recordingDeleted": "recording deleted"
+      "recordingDeleted": "recording deleted",
+      "statsTogether_one": "{{count}} meeting · {{duration}} together · first met {{date}}",
+      "statsTogether_other": "{{count}} meetings · {{duration}} together · first met {{date}}",
+      "statsRecorded_one": "{{count}} meeting · {{duration}} recorded since {{date}}",
+      "statsRecorded_other": "{{count}} meetings · {{duration}} recorded since {{date}}",
+      "statsCount_one": "{{count}} meeting since {{date}}",
+      "statsCount_other": "{{count}} meetings since {{date}}",
+      "statsOnly_one": "{{count}} meeting",
+      "statsOnly_other": "{{count}} meetings",
+      "durationHours": "{{hours}} h",
+      "durationMinutes": "{{minutes}} min",
+      "durationHoursMinutes": "{{hours}} h {{minutes}} min",
+      "search": "Search meetings with {{name}}",
+      "searchSelf": "Search your meetings",
+      "filterLabel": "Took part",
+      "filterAll": "All {{count}}",
+      "filterSpoke": "Spoke {{count}}",
+      "filterInvited": "Only invited {{count}}",
+      "togetherWith": "Together with",
+      "meetMost": "People you meet most",
+      "with": "With {{list}}",
+      "justYouAnd": "Just you and {{name}}",
+      "justYou": "Just you",
+      "moreNamed_one": "{{count}} more",
+      "moreNamed_other": "{{count}} more",
+      "unnamedCount_one": "{{count}} unnamed",
+      "unnamedCount_other": "{{count}} unnamed",
+      "noSummary": "No AI summary yet. Open the meeting to write one.",
+      "spokeLines_one": "{{name}} spoke · {{count}} line",
+      "spokeLines_other": "{{name}} spoke · {{count}} lines",
+      "invitedChip": "Invited · didn't speak",
+      "undated": "No date",
+      "noMatches": "No meetings match",
+      "noMatchesHint": "Try another word, or clear the filters.",
+      "clearFilters": "Clear filters"
     },
     "clips": {
       "title": "Voice clips",
@@ -5035,6 +5071,10 @@
       },
       "unverified": "Unverified",
       "loadingNext": "Loading the next clip…"
+    },
+    "back": {
+      "trail": "Breadcrumb",
+      "tooltip": "Back to {{name}} (⌘[)"
     }
   }
 }

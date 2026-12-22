@@ -50,7 +50,7 @@ test("the production host and ControlPanel isolate 150 History rows, and retry p
       "/hooks/useUiLocale": `export const useUiLocale = () => "en";`,
       "/hooks/useCollapsibleSidebar": `export const useCollapsibleSidebar = () => ({collapsed: false, peek: false});`,
       "/hooks/useCreateNote": `export const useCreateNote = () => ({}); export const startRecordingForNote = async () => false;`,
-      "/stores/noteStore": `export const subscribeMeetingNotificationFolders = () => () => {}; export const initializeNotes = async () => {}; export const useActiveNoteId = () => null; export const setActiveNoteId = () => {}; export const setActiveFolderId = () => {}; export const navigateToContainer = () => {};`,
+      "/stores/noteStore": `export const subscribeMeetingNotificationFolders = () => () => {}; export const initializeNotes = async () => {}; export const useActiveNoteId = () => null; export const useActiveNote = () => null; export const setActiveNoteId = () => {}; export const setActiveFolderId = () => {}; export const navigateToContainer = () => {};`,
       "/stores/meetingRecordingStore": `export const getActiveRecordingSessionId = () => null; export const useIsMeetingMode = () => false; export const useIsNarrowWindow = () => false; const state = {isRecording: false}; export const useMeetingRecordingStore = fn => fn(state); useMeetingRecordingStore.getState = () => state; export const stopRecording = async () => {};`,
       "/ui/useToast": `const toast = value => globalThis.__controlPanelIsolation.toasts.push(value); export const useToast = () => ({toast});`,
       "/utils/logger": `export default {warn() {}, info() {}, debug() {}, error() {}, logReasoning() {}};`,

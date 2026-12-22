@@ -4922,6 +4922,11 @@
       "description": "Die Sprachclips werden gelöscht und die App erkennt die Stimme nicht mehr. Namen, die bereits in deinen Transkripten stehen, bleiben.",
       "confirm": "Löschen"
     },
+    "tabs": {
+      "meetings": "Meetings",
+      "voice": "Stimme",
+      "label": "Bereiche der Person"
+    },
     "voice": {
       "title": "Stimme",
       "confident": "Sicher · benennt {{name}} automatisch",
@@ -4938,13 +4943,44 @@
       "noReviews": "noch keine Prüfungen"
     },
     "meetings": {
-      "title": "Meetings",
       "empty": "Keine aufgenommenen Meetings.",
-      "spoke": "hat gesprochen",
-      "invitedOnly": "eingeladen, hat nicht gesprochen",
       "recordingKept_one": "Aufnahme noch {{count}} Tag gespeichert",
       "recordingKept_other": "Aufnahme noch {{count}} Tage gespeichert",
-      "recordingDeleted": "Aufnahme gelöscht"
+      "recordingDeleted": "Aufnahme gelöscht",
+      "statsTogether_one": "{{count}} Meeting · {{duration}} gemeinsam · zuerst getroffen am {{date}}",
+      "statsTogether_other": "{{count}} Meetings · {{duration}} gemeinsam · zuerst getroffen am {{date}}",
+      "statsRecorded_one": "{{count}} Meeting · {{duration}} aufgenommen seit dem {{date}}",
+      "statsRecorded_other": "{{count}} Meetings · {{duration}} aufgenommen seit dem {{date}}",
+      "statsCount_one": "{{count}} Meeting seit dem {{date}}",
+      "statsCount_other": "{{count}} Meetings seit dem {{date}}",
+      "statsOnly_one": "{{count}} Meeting",
+      "statsOnly_other": "{{count}} Meetings",
+      "durationHours": "{{hours}} Std.",
+      "durationMinutes": "{{minutes}} Min.",
+      "durationHoursMinutes": "{{hours}} Std. {{minutes}} Min.",
+      "search": "Meetings mit {{name}} durchsuchen",
+      "searchSelf": "Deine Meetings durchsuchen",
+      "filterLabel": "Teilnahme",
+      "filterAll": "Alle {{count}}",
+      "filterSpoke": "Hat gesprochen {{count}}",
+      "filterInvited": "Nur eingeladen {{count}}",
+      "togetherWith": "Zusammen mit",
+      "meetMost": "Personen, die du am häufigsten triffst",
+      "with": "Mit {{list}}",
+      "justYouAnd": "Nur du und {{name}}",
+      "justYou": "Nur du",
+      "moreNamed_one": "{{count}} weitere",
+      "moreNamed_other": "{{count}} weitere",
+      "unnamedCount_one": "{{count}} ohne Namen",
+      "unnamedCount_other": "{{count}} ohne Namen",
+      "noSummary": "Noch keine KI-Zusammenfassung. Öffne das Meeting, um eine zu erstellen.",
+      "spokeLines_one": "{{name}} hat gesprochen · {{count}} Zeile",
+      "spokeLines_other": "{{name}} hat gesprochen · {{count}} Zeilen",
+      "invitedChip": "Eingeladen · hat nicht gesprochen",
+      "undated": "Ohne Datum",
+      "noMatches": "Keine passenden Meetings",
+      "noMatchesHint": "Versuch es mit einem anderen Wort oder setze die Filter zurück.",
+      "clearFilters": "Filter zurücksetzen"
     },
     "clips": {
       "title": "Sprachclips",
@@ -5035,6 +5071,10 @@
       },
       "unverified": "Nicht bestätigt",
       "loadingNext": "Nächster Clip wird geladen…"
+    },
+    "back": {
+      "trail": "Brotkrümelnavigation",
+      "tooltip": "Zurück zu {{name}} (⌘[)"
     }
   }
 }

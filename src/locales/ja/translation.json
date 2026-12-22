@@ -4922,6 +4922,11 @@
       "description": "音声クリップが削除され、アプリはこの声を認識しなくなります。文字起こしに既に入っている名前はそのまま残ります。",
       "confirm": "削除"
     },
+    "tabs": {
+      "meetings": "会議",
+      "voice": "声",
+      "label": "人物のセクション"
+    },
     "voice": {
       "title": "声",
       "confident": "確実 · {{name}} を自動で特定",
@@ -4938,13 +4943,44 @@
       "noReviews": "まだ確認なし"
     },
     "meetings": {
-      "title": "会議",
       "empty": "録音された会議はありません。",
-      "spoke": "発言あり",
-      "invitedOnly": "招待のみ、発言なし",
       "recordingKept_one": "録音はあと {{count}} 日保存",
       "recordingKept_other": "録音はあと {{count}} 日保存",
-      "recordingDeleted": "録音は削除済み"
+      "recordingDeleted": "録音は削除済み",
+      "statsTogether_one": "{{count}} 件の会議 · 一緒に {{duration}} · 初めて会った日: {{date}}",
+      "statsTogether_other": "{{count}} 件の会議 · 一緒に {{duration}} · 初めて会った日: {{date}}",
+      "statsRecorded_one": "{{count}} 件の会議 · {{date}} 以降に {{duration}} 録音",
+      "statsRecorded_other": "{{count}} 件の会議 · {{date}} 以降に {{duration}} 録音",
+      "statsCount_one": "{{date}} 以降 {{count}} 件の会議",
+      "statsCount_other": "{{date}} 以降 {{count}} 件の会議",
+      "statsOnly_one": "{{count}} 件の会議",
+      "statsOnly_other": "{{count}} 件の会議",
+      "durationHours": "{{hours}} 時間",
+      "durationMinutes": "{{minutes}} 分",
+      "durationHoursMinutes": "{{hours}} 時間 {{minutes}} 分",
+      "search": "{{name}} との会議を検索",
+      "searchSelf": "あなたの会議を検索",
+      "filterLabel": "参加状況",
+      "filterAll": "すべて {{count}}",
+      "filterSpoke": "発言あり {{count}}",
+      "filterInvited": "招待のみ {{count}}",
+      "togetherWith": "一緒に参加した人",
+      "meetMost": "よく会う人",
+      "with": "同席: {{list}}",
+      "justYouAnd": "あなたと {{name}} だけ",
+      "justYou": "あなただけ",
+      "moreNamed_one": "ほか {{count}} 人",
+      "moreNamed_other": "ほか {{count}} 人",
+      "unnamedCount_one": "名前なし {{count}} 人",
+      "unnamedCount_other": "名前なし {{count}} 人",
+      "noSummary": "AI要約はまだありません。会議を開いて作成できます。",
+      "spokeLines_one": "{{name}} が発言 · {{count}} 行",
+      "spokeLines_other": "{{name}} が発言 · {{count}} 行",
+      "invitedChip": "招待のみ · 発言なし",
+      "undated": "日付なし",
+      "noMatches": "一致する会議はありません",
+      "noMatchesHint": "別の語句を試すか、フィルターをクリアしてください。",
+      "clearFilters": "フィルターをクリア"
     },
     "clips": {
       "title": "音声クリップ",
@@ -5035,6 +5071,10 @@
       },
       "unverified": "未確認",
       "loadingNext": "次のクリップを読み込み中…"
+    },
+    "back": {
+      "trail": "パンくずリスト",
+      "tooltip": "{{name}} に戻る (⌘[)"
     }
   }
 }

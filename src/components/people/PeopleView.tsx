@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Search, Users } from "../icons";
 import { cn } from "../lib/utils";
@@ -6,6 +6,7 @@ import PersonAvatar from "../ui/PersonAvatar";
 import { useToast } from "../ui/useToast";
 import { PersonDetail } from "./PersonDetail";
 import { groupPeople, usePeople } from "./usePeople";
+import { NO_MEETING_FILTERS, type MeetingFilters, type PersonTab } from "./personMeetings";
 import type {
   PersonMeeting,
   PersonSummary,
@@ -13,15 +14,69 @@ import type {
   VoiceSuggestionAnswer,
 } from "../../types/people";
 
-interface PeopleViewProps {
-  onOpenNote: (noteId: number, folderId: number | null, spaceId?: number | null) => void;
+export interface PeopleOpenedFrom {
+  personKey: string;
+  personName: string;
+  personEmail: string | null;
+  tab: PersonTab;
+  filters: MeetingFilters;
 }
 
-export default function PeopleView({ onOpenNote }: PeopleViewProps) {
+export interface PeopleRestore {
+  personKey: string;
+  tab: PersonTab;
+  filters: MeetingFilters;
+  noteId: number;
+}
+
+interface PeopleViewProps {
+  onOpenNote: (meeting: PersonMeeting, from: PeopleOpenedFrom) => void;
+  restore?: PeopleRestore | null;
+  onRestored?: () => void;
+}
+
+export default function PeopleView({ onOpenNote, restore = null, onRestored }: PeopleViewProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { people, loading, selectedKey, detail, select, answer } = usePeople();
+  const [initialRestore] = useState(restore);
+  const { people, loading, selectedKey, detail, select, answer } = usePeople(
+    initialRestore?.personKey ?? null
+  );
   const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<PersonTab>(initialRestore?.tab ?? "meetings");
+  const [filters, setFilters] = useState<MeetingFilters>(
+    initialRestore?.filters ?? NO_MEETING_FILTERS
+  );
+  const [scrollToNoteId, setScrollToNoteId] = useState<number | null>(
+    initialRestore?.noteId ?? null
+  );
+  const restoreCheckedRef = useRef(initialRestore == null);
+  const onRestoredRef = useRef(onRestored);
+  onRestoredRef.current = onRestored;
+
+  useEffect(() => {
+    if (initialRestore) onRestoredRef.current?.();
+  }, [initialRestore]);
+
+  useEffect(() => {
+    if (restoreCheckedRef.current || loading || (!detail && selectedKey)) return;
+    restoreCheckedRef.current = true;
+    if (initialRestore && detail && sameKey(detail, initialRestore.personKey)) return;
+    setTab("meetings");
+    setFilters(NO_MEETING_FILTERS);
+    setScrollToNoteId(null);
+  }, [loading, detail, selectedKey, initialRestore]);
+
+  const resetView = () => {
+    restoreCheckedRef.current = true;
+    setTab("meetings");
+    setFilters(NO_MEETING_FILTERS);
+    setScrollToNoteId(null);
+  };
+  const pick = (key: string) => {
+    resetView();
+    select(key);
+  };
   const groups = useMemo(() => groupPeople(people, query), [people, query]);
 
   const fail = (error?: string) =>
@@ -49,17 +104,26 @@ export default function PeopleView({ onOpenNote }: PeopleViewProps) {
     if (!detail) return;
     const result = await window.electronAPI?.peopleDelete?.(detail.key);
     if (!result?.success) fail(result?.error);
+    else resetView();
   };
 
   const handleMerge = async (intoKey: string) => {
     if (!detail) return;
     const result = await window.electronAPI?.peopleMerge?.(detail.key, intoKey);
     if (!result?.success) fail(result?.error);
-    else select(intoKey);
+    else pick(intoKey);
   };
 
-  const handleOpenNote = (meeting: PersonMeeting) =>
-    onOpenNote(meeting.noteId, meeting.folderId, meeting.spaceId);
+  const handleOpenNote = (meeting: PersonMeeting) => {
+    if (!detail) return;
+    onOpenNote(meeting, {
+      personKey: detail.key,
+      personName: detail.isSelf ? t("notes.speaker.you") : detail.name,
+      personEmail: detail.email,
+      tab,
+      filters,
+    });
+  };
 
   return (
     <div className="flex h-full min-h-0">
@@ -89,20 +153,20 @@ export default function PeopleView({ onOpenNote }: PeopleViewProps) {
                 <PersonRow
                   person={groups.self}
                   active={selectedKey === groups.self.key}
-                  onSelect={select}
+                  onSelect={pick}
                 />
               )}
               <PersonGroup
                 title={t("people.groups.known")}
                 people={groups.known}
                 selectedKey={selectedKey}
-                onSelect={select}
+                onSelect={pick}
               />
               <PersonGroup
                 title={t("people.groups.noVoice")}
                 people={groups.noVoice}
                 selectedKey={selectedKey}
-                onSelect={select}
+                onSelect={pick}
               />
               {query &&
                 !groups.self &&
@@ -124,6 +188,14 @@ export default function PeopleView({ onOpenNote }: PeopleViewProps) {
             onDelete={() => void handleDelete()}
             onMerge={(intoKey) => void handleMerge(intoKey)}
             onOpenNote={handleOpenNote}
+            tab={tab}
+            onTabChange={(next) => {
+              setScrollToNoteId(null);
+              setTab(next);
+            }}
+            filters={filters}
+            onFiltersChange={setFilters}
+            scrollToNoteId={scrollToNoteId}
           />
         ) : (
           !loading && (
@@ -137,6 +209,10 @@ export default function PeopleView({ onOpenNote }: PeopleViewProps) {
       </div>
     </div>
   );
+}
+
+function sameKey(person: PersonSummary, key: string) {
+  return person.key === key || (key.startsWith("e:") && person.email === key.slice(2));
 }
 
 function PersonGroup({

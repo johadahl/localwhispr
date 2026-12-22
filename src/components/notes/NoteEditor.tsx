@@ -14,9 +14,11 @@ import {
   ShieldCheck,
   AlertTriangle,
   X,
+  ArrowLeft,
 } from "../icons";
 import { getNoteFromStore, markNoteEdited, updateNoteInStore } from "../../stores/noteStore";
 import { RichTextEditor } from "../ui/RichTextEditor";
+import PersonAvatar from "../ui/PersonAvatar";
 import { NoteBacklinks } from "../ui/editorBlocks/NoteBacklinks";
 import type { Editor } from "@tiptap/react";
 import { MeetingTranscriptChat, SelectionBar } from "./MeetingTranscriptChat";
@@ -240,6 +242,7 @@ interface NoteEditorProps {
   pendingSummaryAction?: ActionItem | null;
   onQueuePendingSummary?: (noteId: number, action: ActionItem) => void;
   onClearPendingSummary?: (noteId: number) => void;
+  backToPerson?: { name: string; email?: string | null; onBack: () => void } | null;
 }
 
 export default function NoteEditor({
@@ -277,6 +280,7 @@ export default function NoteEditor({
   pendingSummaryAction,
   onQueuePendingSummary,
   onClearPendingSummary,
+  backToPerson = null,
 }: NoteEditorProps) {
   const { t } = useTranslation();
   const locale = useUiLocale();
@@ -1812,6 +1816,25 @@ export default function NoteEditor({
     <div className="flex h-full min-h-0">
       <div className="@container/note-editor flex-1 min-w-0 flex flex-col">
         <div className={cn(PAGE_CONTENT_WIDTH_CLASS, "px-5 pt-5 pb-0")}>
+          {backToPerson && (
+            <button
+              type="button"
+              onClick={backToPerson.onBack}
+              title={t("people.back.tooltip", { name: backToPerson.name })}
+              aria-label={t("people.back.tooltip", { name: backToPerson.name })}
+              className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-default bg-surface-primary py-0.5 ps-1.5 pe-2.5 text-xs text-secondary transition-colors hover:bg-text-primary/4 hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            >
+              <ArrowLeft size={12} className="shrink-0 rtl:rotate-180" />
+              <PersonAvatar
+                email={backToPerson.email ?? null}
+                displayName={backToPerson.name}
+                size={16}
+              />
+              <span dir="auto" className="min-w-0 truncate">
+                {backToPerson.name}
+              </span>
+            </button>
+          )}
           <div
             dir="auto"
             ref={titleRef}

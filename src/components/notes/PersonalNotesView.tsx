@@ -157,6 +157,12 @@ interface PersonalNotesViewProps {
   } | null;
   onMeetingRecordingRequestHandled?: () => void;
   canAutoStartMeeting: () => boolean;
+  backToPerson?: {
+    noteId: number;
+    name: string;
+    email?: string | null;
+    onBack: () => void;
+  } | null;
 }
 
 // The list's CSS cap: 30% of the view it shares with the note.
@@ -170,6 +176,7 @@ export default function PersonalNotesView({
   meetingRecordingRequest,
   onMeetingRecordingRequestHandled,
   canAutoStartMeeting,
+  backToPerson = null,
 }: PersonalNotesViewProps) {
   const isMeetingMode = useIsMeetingMode();
   const isNarrowWindow = useIsNarrowWindow();
@@ -1132,6 +1139,7 @@ export default function PersonalNotesView({
             pendingSummaryAction={pendingSummariesByNote[editorNote.id] ?? null}
             onQueuePendingSummary={handleQueuePendingSummary}
             onClearPendingSummary={handleClearPendingSummary}
+            backToPerson={backToPerson?.noteId === editorNote.id ? backToPerson : null}
           />
         ) : activeContext && overviewSpace ? (
           <ContainerOverview

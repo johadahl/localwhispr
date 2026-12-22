@@ -239,6 +239,7 @@ test("the banner appears with a groupMismatch and opens the dialog", async (t) =
   await render(
     t,
     React.createElement(PersonDetail, {
+      tab: "voice",
       person: person({
         groupMismatches: [
           {
@@ -379,6 +380,7 @@ test("the banner moves the rest once the bucket can move, with undo", async (t) 
   await render(
     t,
     React.createElement(PersonDetail, {
+      tab: "voice",
       person: person({
         groupMismatches: [
           {
@@ -451,6 +453,7 @@ test("on Charlotta's page, Review on the Ingvar bucket opens Ingvar's session wi
   await render(
     t,
     React.createElement(PersonDetail, {
+      tab: "voice",
       person: person({
         key: "p:2",
         profileId: 2,
