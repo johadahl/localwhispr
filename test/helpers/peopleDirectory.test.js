@@ -417,6 +417,47 @@ test("a speaking voice merged into a silent invitee of the same name keeps 'spok
   );
 });
 
+test("a line labelled with You's label in another language counts as You speaking", () => {
+  const list = single({
+    participants: "[]",
+    transcript: JSON.stringify([
+      { source: "mic", speaker: "you", timestamp: 0, text: "hallo", speakerName: "Du" },
+    ]),
+  });
+  const you = list.find((p) => p.isSelf);
+  assert.equal(you.meetings[0].spoke, true);
+  assert.equal(you.meetings[0].lines, 1);
+});
+
+test("a voice is not folded into same-named invitees when there are two of them", () => {
+  const list = single(
+    {
+      participants: JSON.stringify([
+        { email: "a@example.com", displayName: "Alex Kim" },
+        { email: "b@example.com", displayName: "Alex Kim" },
+        { email: "cy@example.com", displayName: "Cy" },
+      ]),
+      transcript: JSON.stringify([
+        { source: "system", speaker: "spk_1", timestamp: 0, text: "hi" },
+      ]),
+    },
+    {
+      profiles: [{ id: 3, display_name: "Alex Kim", email: null, is_self: 0, clipEmbeddings: [] }],
+      states: new Map([
+        [3, { state: "learning", clipCount: 0, clipMeetingCount: 0, review: null }],
+      ]),
+      mappingsByNote: new Map([
+        [9, new Map([["spk_1", { profile_id: 3, display_name: "Alex Kim" }]])],
+      ]),
+    }
+  );
+  const cy = list.find((p) => p.name === "Cy");
+  const spoke = cy.meetings[0].others.filter((o) => o.spoke).map((o) => o.key);
+  assert.deepEqual(spoke, ["p:3"]);
+  const a = list.find((p) => p.key === "e:a@example.com");
+  assert.equal(a.meetings[0].others.find((o) => o.key === "e:b@example.com").spoke, false);
+});
+
 test("each meeting carries its length", () => {
   const tomas = people().find((p) => p.key === "p:7");
   assert.equal(tomas.meetings[0].lengthMs, 80_000);

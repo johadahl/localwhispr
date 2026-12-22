@@ -232,10 +232,7 @@ function buildPeople({
           person = byName.get(normalizeName(name)) || null;
         }
       }
-      if (!person && name && isYouLabel(name)) {
-        if (seg?.speaker) resolvedSpeakers.add(seg.speaker);
-        continue;
-      }
+      if (!person && name && isYouLabel(name)) person = selfPerson;
       if (!person && name && normalizeName(name)) {
         const key = `n:${normalizeName(name)}`;
         if (!namedOnly.has(key)) namedOnly.set(key, { key, name, spoke: true });
@@ -258,11 +255,14 @@ function buildPeople({
     const lengthMs = meetingLengthMs(note.transcript);
     const linkedOthers = [...linked].filter((person) => person !== selfPerson);
     const linkedNames = new Set(linkedOthers.map((person) => normalizeName(person.name)));
-    const emailedNames = new Set(
-      linkedOthers.filter((person) => person.email).map((person) => normalizeName(person.name))
-    );
+    const emailedNames = new Map();
+    for (const person of linkedOthers) {
+      if (!person.email) continue;
+      const name = normalizeName(person.name);
+      emailedNames.set(name, (emailedNames.get(name) || 0) + 1);
+    }
     const merged = linkedOthers.filter(
-      (person) => !person.email && emailedNames.has(normalizeName(person.name))
+      (person) => !person.email && emailedNames.get(normalizeName(person.name)) === 1
     );
     const mergedSpoke = new Set(
       merged
