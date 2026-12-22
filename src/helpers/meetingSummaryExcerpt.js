@@ -10,6 +10,9 @@ const TASK_BOX = /^\[[ xX]\](?:\s+|$)/;
 const PLACEHOLDER_BASE = 0xe000;
 const PLACEHOLDER_LIMIT = 0x1900;
 const PLACEHOLDER = /[\uE000-\uF8FF]/g;
+const PLACEHOLDER_TEST = /[\uE000-\uF8FF]/;
+const HTML_TAG =
+  /<\/?(?:a|abbr|b|blockquote|br|code|del|details|div|em|font|h[1-6]|hr|i|img|ins|kbd|li|mark|ol|p|pre|s|small|span|strike|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul)(?:\s[^<>]*)?\/?>/gi;
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
 function firstSectionLines(markdown) {
@@ -98,17 +101,21 @@ function stripInline(text) {
     .replace(/<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>/g, "$1")
     .replace(/<([^\s<>@]+@[^\s<>]+)>/g, "$1")
     .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g, "")
+    .replace(HTML_TAG, "")
     .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
     .replace(/(^|[^\w])__(?=\S)(.+?)(?<=\S)__(?!\w)/g, "$1$2")
     .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1")
     .replace(/(^|[^\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])/g, "$1$2")
     .replace(/(^|[^\w])_(?=[^\s_])(.+?)(?<=[^\s_])_(?!\w)/g, "$1$2")
     .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name]);
-  return plain.replace(PLACEHOLDER, (char) => {
-    const value = kept[char.charCodeAt(0) - PLACEHOLDER_BASE];
-    return value === undefined ? char : value;
-  });
+  let restored = plain;
+  for (let pass = 0; pass < 3 && PLACEHOLDER_TEST.test(restored); pass++) {
+    restored = restored.replace(PLACEHOLDER, (char) => {
+      const value = kept[char.charCodeAt(0) - PLACEHOLDER_BASE];
+      return value === undefined ? char : value;
+    });
+  }
+  return restored;
 }
 
 function cutAtWord(text, maxChars) {

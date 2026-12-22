@@ -56,17 +56,24 @@ export default function ControlPanelTopBar({
     >
       <div className="flex min-w-0 items-center gap-2.5">
         {isSidePanelLayout ? (
-          <Button
-            variant="outline-flat"
-            size="sm"
-            onClick={onExitSidePanel}
-            className="h-7 gap-1 px-2.5 ps-1.5"
-            data-no-window-drag=""
-            style={noDragStyle}
-          >
-            <ChevronLeft size={14} strokeWidth={1.8} className="rtl:rotate-180" />
-            {t("controlPanel.backToNotes")}
-          </Button>
+          <>
+            <Button
+              variant="outline-flat"
+              size="sm"
+              onClick={onExitSidePanel}
+              className="h-7 shrink-0 gap-1 px-2.5 ps-1.5"
+              data-no-window-drag=""
+              style={noDragStyle}
+            >
+              <ChevronLeft size={14} strokeWidth={1.8} className="rtl:rotate-180" />
+              {t("controlPanel.backToNotes")}
+            </Button>
+            {breadcrumb && (
+              <div data-no-window-drag="" style={noDragStyle} className="flex min-w-0">
+                {breadcrumb}
+              </div>
+            )}
+          </>
         ) : (
           <>
             <button

@@ -63,3 +63,21 @@ test("a missing transcript gives null", () => {
   assert.equal(meetingLengthMs(null), null);
   assert.equal(meetingLengthMs(undefined), null);
 });
+
+test("a resumed note without recording ids counts each session, not the day between", () => {
+  const monday = Date.UTC(2026, 11, 14, 10, 0, 0);
+  const tuesday = monday + 24 * 3_600_000;
+  const session = (start) =>
+    Array.from({ length: 7 }, (_, i) => ({ timestamp: start + i * 5 * 60_000 }));
+  assert.equal(meetingLengthMs([...session(monday), ...session(tuesday)]), 60 * 60_000);
+});
+
+test("a pause of a few minutes inside one session still counts", () => {
+  assert.equal(
+    meetingLengthMs([
+      { timestamp: 0, recordingId: "r" },
+      { timestamp: 600, recordingId: "r" },
+    ]),
+    600_000
+  );
+});

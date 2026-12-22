@@ -74,6 +74,7 @@ export function usePeople(initialKey: string | null = null) {
   const detailRef = useRef<PersonDetail | null>(null);
   detailRef.current = detail;
   const loadIdRef = useRef(0);
+  const refreshIdRef = useRef(0);
 
   const loadDetail = useCallback(async (key: string | null) => {
     const id = ++loadIdRef.current;
@@ -94,6 +95,7 @@ export function usePeople(initialKey: string | null = null) {
   }, []);
 
   const refresh = useCallback(async () => {
+    const id = ++refreshIdRef.current;
     try {
       const result = await window.electronAPI?.peopleList?.();
       const list = result?.success ? (result.people ?? []) : [];
@@ -104,7 +106,7 @@ export function usePeople(initialKey: string | null = null) {
       setSelectedKey(next?.key ?? null);
       await loadDetail(next?.key ?? null);
     } finally {
-      setLoading(false);
+      if (id === refreshIdRef.current) setLoading(false);
     }
   }, [loadDetail]);
 

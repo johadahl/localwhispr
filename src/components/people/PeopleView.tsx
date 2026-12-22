@@ -59,19 +59,22 @@ export default function PeopleView({ onOpenNote, restore = null, onRestored }: P
   }, [initialRestore]);
 
   useEffect(() => {
-    if (restoreCheckedRef.current || loading) return;
+    if (restoreCheckedRef.current || loading || (!detail && selectedKey)) return;
     restoreCheckedRef.current = true;
     if (initialRestore && detail && sameKey(detail, initialRestore.personKey)) return;
     setTab("meetings");
     setFilters(NO_MEETING_FILTERS);
     setScrollToNoteId(null);
-  }, [loading, detail, initialRestore]);
+  }, [loading, detail, selectedKey, initialRestore]);
 
-  const pick = (key: string) => {
+  const resetView = () => {
     restoreCheckedRef.current = true;
     setTab("meetings");
     setFilters(NO_MEETING_FILTERS);
     setScrollToNoteId(null);
+  };
+  const pick = (key: string) => {
+    resetView();
     select(key);
   };
   const groups = useMemo(() => groupPeople(people, query), [people, query]);
@@ -101,13 +104,14 @@ export default function PeopleView({ onOpenNote, restore = null, onRestored }: P
     if (!detail) return;
     const result = await window.electronAPI?.peopleDelete?.(detail.key);
     if (!result?.success) fail(result?.error);
+    else resetView();
   };
 
   const handleMerge = async (intoKey: string) => {
     if (!detail) return;
     const result = await window.electronAPI?.peopleMerge?.(detail.key, intoKey);
     if (!result?.success) fail(result?.error);
-    else select(intoKey);
+    else pick(intoKey);
   };
 
   const handleOpenNote = (meeting: PersonMeeting) => {

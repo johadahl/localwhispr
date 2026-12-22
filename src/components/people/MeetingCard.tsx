@@ -98,7 +98,7 @@ export function MeetingCard({
         </span>
         <span className="mt-1.5 flex items-center gap-2">
           {avatars.length > 0 && (
-            <span className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse">
+            <span className="flex shrink-0 -space-x-1.5">
               {avatars.map((other) => (
                 <PersonAvatar
                   key={other.key}

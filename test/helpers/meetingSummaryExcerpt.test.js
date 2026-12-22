@@ -159,3 +159,22 @@ test("an empty heading with a nested heading under it reads the nested section",
   assert.equal(summaryExcerpt("## Summary\n\n## Next\nX"), null);
   assert.equal(summaryExcerpt("## Summary\nBody.\n### Detail\nZ"), "Body.");
 });
+
+test("an escape inside a code span keeps its character and leaves no marker behind", () => {
+  assert.equal(summaryExcerpt("## Summary\nSet `a\\*b` here"), "Set a*b here");
+  assert.equal(
+    summaryExcerpt("## Summary\nRun `npm run build\\:prod` now"),
+    "Run npm run build:prod now"
+  );
+});
+
+test("angle-bracket text the note shows as written stays in the excerpt", () => {
+  assert.equal(
+    summaryExcerpt("## Summary\nPress <Enter> to submit, owner: <Maja>"),
+    "Press <Enter> to submit, owner: <Maja>"
+  );
+  assert.equal(
+    summaryExcerpt('## Summary\n<b>Bold</b> and <span class="x">span</span><br/>next'),
+    "Bold and span next"
+  );
+});

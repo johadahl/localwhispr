@@ -18,6 +18,7 @@ import { firstName, formatDuration, formatFullDay } from "./peopleFormat";
 import type { PersonDetail, PersonMeeting, PersonSummary } from "../../types/people";
 
 const MAX_CHIPS = 5;
+const SUMMARY_BATCH = 500;
 
 interface PersonMeetingsTabProps {
   person: PersonDetail;
@@ -47,11 +48,18 @@ function useMeetingSummaries(noteIds: number[]) {
       setState({ key: idsKey, summaries: {} });
       return;
     }
-    load(ids)
-      .then((result) => {
-        if (!cancelled) {
-          setState({ key: idsKey, summaries: result?.success ? (result.summaries ?? {}) : {} });
+    const batches: number[][] = [];
+    for (let start = 0; start < ids.length; start += SUMMARY_BATCH) {
+      batches.push(ids.slice(start, start + SUMMARY_BATCH));
+    }
+    Promise.all(batches.map((batch) => load(batch)))
+      .then((results) => {
+        if (cancelled) return;
+        const summaries: Record<number, string | null> = {};
+        for (const result of results) {
+          if (result?.success) Object.assign(summaries, result.summaries ?? {});
         }
+        setState({ key: idsKey, summaries });
       })
       .catch(() => {
         if (!cancelled) setState({ key: idsKey, summaries: {} });

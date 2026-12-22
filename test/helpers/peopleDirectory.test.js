@@ -173,7 +173,7 @@ test("people are voices and invitees of recorded meetings, You first", () => {
   );
   const [you, kim, olle, tomas] = list;
   assert.equal(you.isSelf, true);
-  assert.equal(you.meetingCount, 1);
+  assert.equal(you.meetingCount, 2);
   assert.equal(tomas.key, "p:7");
   assert.equal(tomas.state, "learning");
   assert.equal(tomas.clipCount, 0);
@@ -212,7 +212,7 @@ test("a meeting lists the other people there, speakers first, never You", () => 
 test("You's meetings list everyone else", () => {
   const you = people().find((p) => p.isSelf);
   assert.deepEqual(
-    you.meetings[0].others.map((o) => [o.name, o.spoke]),
+    you.meetings.find((m) => m.noteId === 1).others.map((o) => [o.name, o.spoke]),
     [
       ["Tomas Hiermann", true],
       ["Kim", false],
@@ -227,9 +227,100 @@ test("speakers nobody is linked to are counted as unnamed", () => {
   const tomas = peopleWithUnnamedSpeaker().find((p) => p.key === "p:7");
   assert.equal(tomas.meetings[0].unnamed, 4);
   const you = peopleWithUnnamedSpeaker().find((p) => p.isSelf);
-  assert.equal(you.meetings[0].unnamed, 4);
+  assert.equal(you.meetings.find((m) => m.noteId === 1).unnamed, 4);
   const kim = people().find((p) => p.name === "Kim");
   assert.equal(kim.meetings.find((m) => m.noteId === 2).unnamed, 1);
+});
+
+test("You's page lists every recorded meeting, even ones You weren't in", () => {
+  const you = people().find((p) => p.isSelf);
+  const planning = you.meetings.find((m) => m.noteId === 2);
+  assert.ok(planning);
+  assert.equal(planning.spoke, false);
+  assert.equal(planning.invited, false);
+  assert.deepEqual(
+    planning.others.map((o) => o.name),
+    ["Kim"]
+  );
+  assert.ok(!you.meetings.some((m) => m.noteId === 3));
+});
+
+const single = (note, extra = {}) =>
+  buildPeople({
+    profiles: [],
+    states: new Map(),
+    notes: [{ id: 9, title: "Sync", created_at: "2026-12-14 09:00:00", ...note }],
+    mappingsByNote: new Map(),
+    manifestsByNote: new Map(),
+    retentionDays: 30,
+    ...extra,
+  });
+
+test("rooms and calendar resources are not people", () => {
+  const list = single({
+    participants: JSON.stringify([
+      { email: "ana@example.com", displayName: "Ana" },
+      { email: "room4a@example.com", displayName: "Room 4A", resource: true },
+      { email: "c_123@resource.calendar.google.com", displayName: "Room 5B" },
+    ]),
+    transcript: JSON.stringify([{ source: "mic", speaker: "you", timestamp: 0, text: "hi" }]),
+  });
+  assert.deepEqual(list.map((p) => p.name).sort(), ["Ana", "You"]);
+});
+
+test("a speaker named in the note but in nobody's People entry is named, not unnamed", () => {
+  const list = single(
+    {
+      participants: JSON.stringify([{ email: "ana@example.com", displayName: "Ana" }]),
+      transcript: JSON.stringify([
+        { source: "system", speaker: "spk_1", timestamp: 0, text: "hello" },
+        { source: "system", speaker: "spk_2", timestamp: 5, text: "who" },
+      ]),
+    },
+    {
+      mappingsByNote: new Map([
+        [9, new Map([["spk_1", { profile_id: null, display_name: "Bob" }]])],
+      ]),
+    }
+  );
+  const ana = list.find((p) => p.name === "Ana");
+  assert.deepEqual(
+    ana.meetings[0].others.map((o) => [o.key, o.name, o.spoke]),
+    [["n:bob", "Bob", true]]
+  );
+  assert.equal(ana.meetings[0].unnamed, 1);
+  assert.ok(!list.some((p) => p.name === "Bob"));
+});
+
+test("a voice without an email and an invitee with the same name are listed once", () => {
+  const list = single(
+    {
+      participants: JSON.stringify([
+        { email: "maja@example.com", displayName: "Maja Berg" },
+        { email: "ana@example.com", displayName: "Ana" },
+      ]),
+      transcript: JSON.stringify([
+        { source: "system", speaker: "spk_1", timestamp: 0, text: "hello" },
+      ]),
+    },
+    {
+      profiles: [{ id: 3, display_name: "Maja Berg", email: null, is_self: 0, clipEmbeddings: [] }],
+      states: new Map([
+        [3, { state: "learning", clipCount: 0, clipMeetingCount: 0, review: null }],
+      ]),
+      mappingsByNote: new Map([
+        [9, new Map([["spk_1", { profile_id: 3, display_name: "Maja Berg" }]])],
+      ]),
+    }
+  );
+  const ana = list.find((p) => p.name === "Ana");
+  assert.deepEqual(
+    ana.meetings[0].others.map((o) => o.name),
+    ["Maja Berg"]
+  );
+  for (const maja of list.filter((p) => p.name === "Maja Berg")) {
+    assert.ok(!maja.meetings[0].others.some((o) => o.name === "Maja Berg"));
+  }
 });
 
 test("each meeting carries its length", () => {
