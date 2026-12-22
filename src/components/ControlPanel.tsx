@@ -480,7 +480,7 @@ export default function ControlPanel({
       <Breadcrumb
         label={t("people.back.trail")}
         className="min-w-0"
-        listClassName="min-w-0 whitespace-nowrap text-sm [&>li]:shrink-0 [&>li:nth-child(3)]:max-w-48 [&>li:last-child]:min-w-0 [&>li:last-child]:shrink [&>li:last-child]:truncate [&_button]:block [&_button]:max-w-full [&_button]:truncate"
+        listClassName="min-w-0 whitespace-nowrap text-sm [&>li]:flex [&>li]:shrink-0 [&>li:nth-child(3)]:max-w-48 [&>li:nth-child(3)]:min-w-12 [&>li:nth-child(3)]:shrink [&>li:last-child]:min-w-12 [&>li:last-child]:shrink [&>li:nth-child(n+3)>*]:min-w-0 [&>li:nth-child(n+3)>*]:truncate"
         items={[
           { label: t("sidebar.people"), onSelect: goBackToPerson },
           { label: peopleReturn.personName, onSelect: goBackToPerson },
