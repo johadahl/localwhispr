@@ -178,7 +178,8 @@ function buildLibrary(t) {
     clipsDir: path.join(root, "clips"),
   });
   const service = new PeopleService({ database, recordings, voiceClips });
-  return { service, voiceClips, profileIds };
+  t.after(() => service.stop());
+  return { service, voiceClips, profileIds, raw };
 }
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -262,3 +263,77 @@ test("one answer's rescore on a 30k-line library stays under 200 ms", async (t) 
   );
   assert.ok(median(incremental) < 200, `median answer → get ${median(incremental)} ms`);
 });
+
+function writeEvery(ms, write) {
+  const timer = setInterval(write, ms);
+  return () => clearInterval(timer);
+}
+
+async function timed(read) {
+  const started = performance.now();
+  await read();
+  return performance.now() - started;
+}
+
+for (const kind of ["unrelated rows", "line voiceprints"]) {
+  test(`reads resolve while ${kind} are written every 50 ms`, { timeout: 30000 }, async (t) => {
+    const { service, profileIds, raw } = buildLibrary(t);
+    let write;
+    if (kind === "unrelated rows") {
+      raw.exec("CREATE TABLE unrelated (x INTEGER)");
+      const insert = raw.prepare("INSERT INTO unrelated (x) VALUES (1)");
+      write = () => insert.run();
+    } else {
+      const insert = raw.prepare(
+        "INSERT INTO line_voiceprints (note_id, recording_id, line_key, source, start_ms, end_ms, words, speech_ms, embedding, embedding_version) VALUES (1, 'rec1', ?, 'system', 0, 1000, 6, 3000, ?, ?)"
+      );
+      const embedding = toBuffer(near(new Float32Array(EMBEDDING_DIM), random(7), 1));
+      let rows = 0;
+      write = () => {
+        for (let i = 0; i < 4; i++) insert.run(`extra-${rows++}`, embedding, EMBEDDING_VERSION);
+        if (rows % 80 === 0) service.invalidate();
+      };
+    }
+    const stopWriting = writeEvery(50, write);
+    const stopWatching = watchEventLoop();
+    const key = `p:${profileIds[3]}`;
+    const cold = await timed(() => service.getWhenReady(key));
+    const warm = [];
+    for (let i = 0; i < 4; i++) {
+      warm.push(await timed(() => service.getWhenReady(key)));
+      warm.push(await timed(() => service.listWhenReady()));
+      warm.push(await timed(() => service.lineHintsWhenReady(5)));
+    }
+    stopWriting();
+    const longest = stopWatching();
+    t.diagnostic(
+      `cold get ${round(cold)} ms; then get, list, hints ${warm.map(round).join(", ")} ms; longest blocking slice ${round(longest)} ms of CPU`
+    );
+    assert.ok(cold < 6000, `cold get ${cold} ms`);
+    assert.ok(Math.max(...warm) < 2000, `slowest read after the warm ${Math.max(...warm)} ms`);
+    assert.ok(longest < 50, `longest blocking slice ${longest} ms`);
+  });
+}
+
+for (const read of ["get", "list", "hints"]) {
+  test(`stop() during a cold ${read} ends it without blocking`, { timeout: 30000 }, async (t) => {
+    const { service, profileIds } = buildLibrary(t);
+    const pending =
+      read === "get"
+        ? service.getWhenReady(`p:${profileIds[3]}`)
+        : read === "list"
+          ? service.listWhenReady()
+          : service.lineHintsWhenReady(5);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const stopWatching = watchEventLoop();
+    const started = performance.now();
+    service.stop();
+    await assert.rejects(pending, { code: "stopped" });
+    const elapsed = performance.now() - started;
+    const longest = stopWatching();
+    t.diagnostic(
+      `${read} ended ${round(elapsed)} ms after stop(); longest slice ${round(longest)} ms of CPU`
+    );
+    assert.ok(longest < 50, `longest blocking slice ${longest} ms`);
+  });
+}

@@ -219,21 +219,13 @@ class PeopleContext {
     this.voiceprintStamp = stamp;
   }
 
-  _loadVoiceprints() {
-    const steps = this._voiceprintSteps();
-    while (!steps.next().done);
-  }
-
   async prepare(slicer) {
     for (const note of this._loadNotes()) {
       this._keysOf(note);
-      if (!(await slicer.pause())) return false;
+      await slicer.pause();
     }
     const steps = this._voiceprintSteps();
-    while (!steps.next().done) {
-      if (!(await slicer.pause())) return false;
-    }
-    return true;
+    while (!steps.next().done) await slicer.pause();
   }
 
   _currentVoiceprints() {
@@ -299,7 +291,8 @@ class PeopleContext {
       typeof reloadManifests === "function" ? reloadManifests() : reloadManifests
     );
     const clipsByProfile = this._loadClips();
-    this._loadVoiceprints();
+    yield;
+    yield* this._voiceprintSteps();
     yield;
     const profiles = this.db
       .prepare("SELECT id, display_name, email, is_self FROM speaker_profiles")

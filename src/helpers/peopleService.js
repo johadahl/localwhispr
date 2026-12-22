@@ -30,6 +30,7 @@ const UNDO_LIMIT = 20;
 const SLICE_MS = 8;
 
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+const SUPERSEDED = Symbol("superseded");
 const YOU = "You";
 
 const sameName = (a, b) =>
@@ -59,6 +60,9 @@ function lockToName(segment, name) {
   delete next.suggestedProfileId;
   return next;
 }
+
+const groupKeysFrom = (keys) =>
+  Array.isArray(keys) ? keys.filter((groupKey) => typeof groupKey === "string") : [];
 
 function personError(code) {
   const error = new Error(code);
@@ -134,18 +138,22 @@ class PeopleService {
     this.onPeopleChanged = onPeopleChanged;
     this.similarity = similarity;
     this._cache = null;
-    this._dirty = true;
+    this._marks = 0;
     this._manifestsStale = true;
     this._builder = null;
     this._undo = [];
     this._stopped = false;
-    this._preparing = null;
+    this._lock = Promise.resolve();
     this._warming = null;
     this._generation = 0;
   }
 
   stop() {
     this._stopped = true;
+  }
+
+  _checkRunning() {
+    if (this._stopped) throw personError("stopped");
   }
 
   _slicer() {
@@ -157,58 +165,67 @@ class PeopleService {
           await nextTurn();
           started = performance.now();
         }
-        return !this._stopped;
+        this._checkRunning();
       },
       yield: async () => {
         await nextTurn();
         started = performance.now();
-        return !this._stopped;
+        this._checkRunning();
       },
     };
   }
 
-  _fresh(ctx) {
+  _need() {
+    return { stamp: this._changeStamp(), marks: this._marks };
+  }
+
+  _covers(ctx, need) {
     return (
-      ctx === this._cache &&
-      !this._dirty &&
-      ctx.stamp === this._changeStamp() &&
+      Boolean(ctx) &&
+      ctx.stamp >= need.stamp &&
+      ctx.marks >= need.marks &&
       ctx.retentionDays === this.getRetentionDays()
     );
   }
 
-  prepared() {
-    if (this._cache && this._fresh(this._cache)) return Promise.resolve(!this._stopped);
-    this._preparing ??= (async () => {
-      try {
-        await nextTurn();
-        const slicer = this._slicer();
-        if (!(await this._ensureBuilder().prepare(slicer))) return false;
-        if (!(await slicer.yield())) return false;
-        if (this._cache && this._fresh(this._cache)) return true;
-        const job = this._beginRefresh();
-        let step = job.steps.next();
-        while (!step.done) {
-          if (!(await slicer.yield())) return false;
-          if (job.generation !== this._generation) return !this._stopped;
-          step = job.steps.next();
-        }
-        this._install(job, step.value);
-        return slicer.yield();
-      } finally {
-        this._preparing = null;
-      }
-    })();
-    return this._preparing;
+  _fresh(ctx) {
+    return ctx === this._cache && this._covers(ctx, this._need());
   }
 
-  ready() {
+  _exclusive(work) {
+    const run = this._lock.then(nextTurn).then(() => {
+      this._checkRunning();
+      return work(this._slicer());
+    });
+    this._lock = run.catch(() => {});
+    return run;
+  }
+
+  async _built(need, slicer) {
+    for (;;) {
+      this._checkRunning();
+      if (this._covers(this._cache, need)) return this._cache;
+      await slicer.yield();
+      await this._ensureBuilder().prepare(slicer);
+      await slicer.yield();
+      const job = this._beginRefresh();
+      let step = job.steps.next();
+      while (!step.done) {
+        await slicer.yield();
+        if (job.generation !== this._generation) break;
+        step = job.steps.next();
+      }
+      if (step.done) this._install(job, step.value);
+      await slicer.yield();
+    }
+  }
+
+  _warmMatrix() {
     this._warming ??= (async () => {
       try {
-        while (await this.prepared()) {
-          const ctx = this._cache;
-          if (this._fresh(ctx) && (ctx.warm || (await this._warm(ctx)))) return true;
-        }
-        return false;
+        const slicer = this._slicer();
+        const matrix = this._ensureBuilder().matrix;
+        while (!matrix.warmStep(slicer.overDeadline)) await slicer.yield();
       } finally {
         this._warming = null;
       }
@@ -216,45 +233,46 @@ class PeopleService {
     return this._warming;
   }
 
-  async _warm(ctx) {
-    const slicer = this._slicer();
-    const matrix = this._builder.matrix;
-    while (!matrix.warmStep(slicer.overDeadline)) {
-      if (!(await slicer.yield()) || !this._fresh(ctx)) return false;
-    }
-    for (const note of ctx.queue.notes) {
-      ctx.queue.viewsOf(note);
-      analyseNote(note, ctx.queue);
-      if (!(await slicer.pause()) || !this._fresh(ctx)) return false;
-    }
-    if (!(await slicer.yield())) return false;
-    ctx.warm = this._fresh(ctx);
-    return ctx.warm;
+  async _settled(need, work) {
+    await this._exclusive((slicer) => this._built(need, slicer));
+    await this._warmMatrix();
+    return this._exclusive(async (slicer) => {
+      for (;;) {
+        const ctx = await this._built(need, slicer);
+        const current = async (wait) => {
+          await wait();
+          if (this._cache !== ctx) throw SUPERSEDED;
+        };
+        try {
+          const matrix = this._builder.matrix;
+          while (!matrix.warmStep(slicer.overDeadline)) await current(slicer.yield);
+          for (const note of ctx.queue.notes) {
+            ctx.queue.viewsOf(note);
+            analyseNote(note, ctx.queue);
+            await current(slicer.pause);
+          }
+          await current(slicer.yield);
+          return await work(
+            ctx,
+            () => current(slicer.pause),
+            () => current(slicer.yield)
+          );
+        } catch (error) {
+          if (error !== SUPERSEDED) throw error;
+        }
+      }
+    });
   }
 
-  async counted() {
-    while (await this.ready()) {
-      const ctx = this._cache;
-      if (!this._fresh(ctx)) continue;
-      const key = this._recordingKey(ctx);
-      if (ctx.counts.has(key)) return true;
-      ctx.counting ??= this._count(ctx, key).finally(() => {
-        ctx.counting = null;
-      });
-      await ctx.counting;
+  async ready() {
+    try {
+      await this._exclusive((slicer) => this._built(this._need(), slicer));
+      await this._warmMatrix();
+      return true;
+    } catch (error) {
+      if (error.code === "stopped") return false;
+      throw error;
     }
-    return false;
-  }
-
-  async _count(ctx, key) {
-    const slicer = this._slicer();
-    const counting = usefulCountsSteps(ctx.people, ctx.queue);
-    while (!counting.done()) {
-      counting.step();
-      if (!(await slicer.pause()) || !this._fresh(ctx)) return;
-    }
-    ctx.counts.set(key, counting.counts);
-    await slicer.yield();
   }
 
   _ensureBuilder() {
@@ -279,12 +297,12 @@ class PeopleService {
   }
 
   invalidate() {
-    this._dirty = true;
+    this._marks += 1;
     this._manifestsStale = true;
   }
 
   _touch() {
-    this._dirty = true;
+    this._marks += 1;
   }
 
   _changeStamp() {
@@ -302,11 +320,11 @@ class PeopleService {
   _beginRefresh() {
     this._ensureBuilder();
     const retentionDays = this.getRetentionDays();
-    this._dirty = false;
     this._generation += 1;
     return {
       generation: this._generation,
       stamp: this._changeStamp(),
+      marks: this._marks,
       retentionDays,
       steps: this._builder.refreshSteps({
         retentionDays,
@@ -324,6 +342,7 @@ class PeopleService {
     if (job.generation !== this._generation) return this._cache;
     this._cache = {
       stamp: job.stamp,
+      marks: job.marks,
       retentionDays: job.retentionDays,
       queues: new Map(),
       mismatches: new Map(),
@@ -378,53 +397,67 @@ class PeopleService {
   }
 
   async listWhenReady() {
-    await this.counted();
-    return this.list();
+    const need = this._need();
+    return this._settled(need, async (ctx, pause) => {
+      const key = this._recordingKey(ctx);
+      if (!ctx.counts.has(key)) {
+        const counting = usefulCountsSteps(ctx.people, ctx.queue);
+        while (!counting.done()) {
+          counting.step();
+          await pause();
+        }
+        ctx.counts.set(key, counting.counts);
+      }
+      return this._list(ctx);
+    });
   }
 
   async getWhenReady(key, options = {}) {
-    await this.ready();
-    const recentGroupKeys = Array.isArray(options.recentGroupKeys)
-      ? options.recentGroupKeys.filter((groupKey) => typeof groupKey === "string")
-      : [];
-    const ctx = this._context();
-    const person = ctx.people.find((entry) => entry.key === key);
-    if (person) {
+    const need = this._need();
+    const recentGroupKeys = groupKeysFrom(options.recentGroupKeys);
+    return this._settled(need, async (ctx, _pause, step) => {
+      const person = ctx.people.find((entry) => entry.key === key);
+      if (!person) return null;
       this._queue(ctx, person, recentGroupKeys);
-      await nextTurn();
-      this._mismatches(this._context(), person);
-      await nextTurn();
-    }
-    return this.get(key, options);
+      await step();
+      this._mismatches(ctx, person);
+      await step();
+      return this._get(ctx, key, recentGroupKeys);
+    });
   }
 
   async lineHintsWhenReady(noteId) {
-    await this.prepared();
-    return this.lineHints(noteId);
+    if (!Number.isInteger(noteId) || this.isNoteRecording(noteId)) return [];
+    const need = this._need();
+    return this._exclusive(async (slicer) => {
+      const ctx = await this._built(need, slicer);
+      return lineHints(noteId, ctx.queue);
+    });
   }
 
   async groupVoicesWhenReady(noteId, namedName) {
-    await this.prepared();
-    return this.groupVoices(noteId, namedName);
+    this._checkGroupRequest(noteId, namedName);
+    const need = this._need();
+    return this._settled(need, async (ctx) => this._groupVoices(ctx, noteId, namedName));
   }
 
   list() {
-    const ctx = this._context();
+    return this._list(this._context());
+  }
+
+  _list(ctx) {
     const counts = this._usefulCounts(ctx);
     return ctx.people.map((person) => this._summary(person, counts.get(person.key) ?? 0));
   }
 
   get(key, { recentGroupKeys } = {}) {
-    const ctx = this._context();
+    return this._get(this._context(), key, groupKeysFrom(recentGroupKeys));
+  }
+
+  _get(ctx, key, recentGroupKeys) {
     const person = ctx.people.find((entry) => entry.key === key);
     if (!person) return null;
-    const suggestions = this._queue(
-      ctx,
-      person,
-      Array.isArray(recentGroupKeys)
-        ? recentGroupKeys.filter((groupKey) => typeof groupKey === "string")
-        : []
-    );
+    const suggestions = this._queue(ctx, person, recentGroupKeys);
     const clips =
       person.profileId == null
         ? []
@@ -450,12 +483,19 @@ class PeopleService {
     };
   }
 
-  groupVoices(noteId, namedName) {
+  _checkGroupRequest(noteId, namedName) {
     if (!Number.isInteger(noteId) || typeof namedName !== "string" || !namedName.trim()) {
       throw personError("bad_request");
     }
     if (this.isNoteRecording(noteId)) throw personError("recording");
-    const ctx = this._context();
+  }
+
+  groupVoices(noteId, namedName) {
+    this._checkGroupRequest(noteId, namedName);
+    return this._groupVoices(this._context(), noteId, namedName);
+  }
+
+  _groupVoices(ctx, noteId, namedName) {
     const group = groupVoices(noteId, namedName, ctx.queue);
     if (!group) throw personError("note_not_found");
     return {

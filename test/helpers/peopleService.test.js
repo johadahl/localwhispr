@@ -704,20 +704,25 @@ test("the context is refreshed once until something changes", { skip }, async (t
   assert.equal(fetched, 3);
 });
 
-test("ready() and counted() warm the whole context off the event loop", { skip }, async (t) => {
+test("the async reads give what the synchronous ones do", { skip }, async (t) => {
   const fixture = await setupVoices(t);
-  const { service, ingvarId } = fixture;
-  assert.equal(await service.counted(), true);
-  const matrix = service._builder.matrix;
-  assert.equal(matrix.isWarm(), true);
-  const cached = service._cache;
-  service.list();
-  service.get(`p:${ingvarId}`);
-  assert.equal(service._cache, cached);
+  const { service, ingvarId, database, voiceClips } = fixture;
+  const fresh = new PeopleService({
+    database,
+    recordings: service.recordings,
+    voiceClips,
+    isNoteRecording: service.isNoteRecording,
+  });
+  assert.equal(await service.ready(), true);
+  assert.equal(service._builder.matrix.isWarm(), true);
+  assert.deepEqual(await service.listWhenReady(), fresh.list());
+  assert.deepEqual(await service.getWhenReady(`p:${ingvarId}`), fresh.get(`p:${ingvarId}`));
+  assert.equal(await service.getWhenReady("p:nobody"), null);
+  assert.deepEqual(await service.lineHintsWhenReady(1), fresh.lineHints(1));
   sameAsFresh(fixture);
 });
 
-test("a change during the warm starts it again on the new data", { skip }, async (t) => {
+test("a read sees every change made before it was asked", { skip }, async (t) => {
   const fixture = await setupVoices(t);
   const { service, ingvarId, database } = fixture;
   let builds = 0;
@@ -730,25 +735,28 @@ test("a change during the warm starts it again on the new data", { skip }, async
     }
     return voiceStates(version);
   };
-  assert.equal(await service.ready(), true);
+  assert.equal(cardAt(await service.getWhenReady(`p:${ingvarId}`), 14.2), undefined);
+  assert.equal(builds, 1);
+  assert.ok(cardAt(await service.getWhenReady(`p:${ingvarId}`), 14.2));
   assert.equal(builds, 2);
-  assert.ok(cardAt(service.get(`p:${ingvarId}`), 14.2));
+  await service.getWhenReady(`p:${ingvarId}`);
   assert.equal(builds, 2);
   sameAsFresh(fixture);
 });
 
-test("stop() ends a warm that is still running", { skip }, async (t) => {
+test("stop() ends a read that is still running and every later one", { skip }, async (t) => {
   const fixture = await setupVoices(t);
-  const { service, database } = fixture;
+  const { service, database, ingvarId } = fixture;
   const voiceStates = database.voice.voiceStates.bind(database.voice);
   database.voice.voiceStates = (version) => {
     service.stop();
     return voiceStates(version);
   };
-  assert.equal(await service.ready(), false);
+  await assert.rejects(service.getWhenReady(`p:${ingvarId}`), { code: "stopped" });
   assert.equal(service._cache, null);
   assert.equal(await service.ready(), false);
-  assert.equal(await service.counted(), false);
+  await assert.rejects(service.listWhenReady(), { code: "stopped" });
+  await assert.rejects(service.lineHintsWhenReady(1), { code: "stopped" });
 });
 
 function sameAsFresh(fixture) {
