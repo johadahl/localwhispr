@@ -15,6 +15,46 @@ export function formatDay(ms: number | null | undefined, locale?: string) {
   return new Date(ms).toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
+export function formatFullDay(ms: number | null | undefined, locale?: string) {
+  if (ms == null || !Number.isFinite(ms)) return "";
+  return new Date(ms).toLocaleDateString(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function formatClock(ms: number | null | undefined, locale?: string) {
+  if (ms == null || !Number.isFinite(ms)) return "";
+  return new Date(ms).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+}
+
+export function dayParts(ms: number | null | undefined, locale?: string) {
+  if (ms == null || !Number.isFinite(ms)) return null;
+  const date = new Date(ms);
+  return {
+    weekday: date.toLocaleDateString(locale, { weekday: "short" }),
+    day: date.toLocaleDateString(locale, { day: "numeric" }),
+    month: date.toLocaleDateString(locale, { month: "short" }),
+  };
+}
+
+export function formatDuration(ms: number | null | undefined, t: TFunction) {
+  if (ms == null || !Number.isFinite(ms) || ms <= 0) return "";
+  const totalMinutes = Math.max(1, Math.round(ms / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return t("people.meetings.durationMinutes", { minutes });
+  if (minutes === 0) return t("people.meetings.durationHours", { hours });
+  return t("people.meetings.durationHoursMinutes", { hours, minutes });
+}
+
+export function firstName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.includes("@")) return trimmed;
+  return trimmed.split(/\s+/)[0];
+}
+
 export function daysUntil(ms: number | null | undefined, now = Date.now()) {
   if (ms == null || !Number.isFinite(ms)) return null;
   return Math.ceil((ms - now) / DAY_MS);

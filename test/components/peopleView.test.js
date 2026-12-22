@@ -77,6 +77,9 @@ const detail = (overrides) => ({
       invited: true,
       lines: 3,
       recordingExpiresAt: NOW + 12 * DAY - 1000,
+      others: [],
+      unnamed: 0,
+      lengthMs: 30 * 60_000,
     },
     {
       noteId: 5,
@@ -88,6 +91,9 @@ const detail = (overrides) => ({
       invited: true,
       lines: 0,
       recordingExpiresAt: null,
+      others: [],
+      unnamed: 0,
+      lengthMs: null,
     },
   ],
   clips: [],
@@ -139,7 +145,7 @@ test("an invitee who gets a voice stays selected under their new key", async () 
 test("a person's page shows their voice, meetings and how long recordings are kept", async () => {
   await ensureI18n();
   const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
-  const html = renderStatic(PersonDetail, {
+  const props = {
     person: detail({
       state: "confident",
       clipCount: 28,
@@ -152,14 +158,17 @@ test("a person's page shows their voice, meetings and how long recordings are ke
     onDelete: () => {},
     onMerge: () => {},
     onOpenNote: () => {},
-  });
-  assert.ok(html.includes("Confident · names Tomas automatically"));
-  assert.ok(html.includes("41 of 43"));
-  assert.ok(html.includes("lines right in your last 3 reviews"));
-  assert.ok(html.includes("recording kept 12 more days"));
-  assert.ok(html.includes("invited, didn&#x27;t speak"));
-  assert.ok(html.includes("No verified clips yet."));
-  assert.ok(html.includes("Nothing to review right now."));
+  };
+  const voice = renderStatic(PersonDetail, { ...props, tab: "voice" });
+  assert.ok(voice.includes("Confident · names Tomas automatically"));
+  assert.ok(voice.includes("41 of 43"));
+  assert.ok(voice.includes("lines right in your last 3 reviews"));
+  assert.ok(voice.includes("No verified clips yet."));
+  assert.ok(voice.includes("Nothing to review right now."));
+  const meetings = renderStatic(PersonDetail, { ...props, tab: "meetings" });
+  assert.ok(meetings.includes("recording kept 12 more days"));
+  assert.ok(meetings.includes("Invited · didn&#x27;t speak"));
+  assert.ok(meetings.includes("Tomas spoke · 3 lines"));
 });
 
 test("suggestions come three at a time with a way to see more", async () => {
@@ -176,6 +185,7 @@ test("suggestions come three at a time with a way to see more", async () => {
     onDelete: () => {},
     onMerge: () => {},
     onOpenNote: () => {},
+    tab: "voice",
   });
   assert.ok(html.includes("5 to review"));
   assert.equal(html.split("Suggested line").length - 1, 3);
@@ -198,6 +208,7 @@ test("the to-review badge counts what the sidebar counts", async () => {
     onDelete: () => {},
     onMerge: () => {},
     onOpenNote: () => {},
+    tab: "voice",
   });
   assert.ok(html.includes("3 to review"));
   assert.ok(!html.includes("5 to review"));
@@ -242,6 +253,7 @@ test("someone with no voice is offered unnamed speakers from their meetings", as
     onDelete: () => {},
     onMerge: () => {},
     onOpenNote: () => {},
+    tab: "voice",
   });
   assert.ok(html.includes("No voice yet"));
   assert.ok(html.includes("Speaker 3: "));
@@ -257,6 +269,7 @@ const rowProps = {
   onDelete: () => {},
   onMerge: () => {},
   onOpenNote: () => {},
+  tab: "voice",
 };
 
 test('a mismatch row shows "named Charlotta, sounds like Ingvar"', async () => {
@@ -324,6 +337,7 @@ test("the voice card shows progress toward Voice known and a Train button", asyn
     onDelete: () => {},
     onMerge: () => {},
     onOpenNote: () => {},
+    tab: "voice",
   };
   const learning = {
     clipCount: 7,
@@ -366,6 +380,7 @@ test("the progress bars are labelled progressbars", async () => {
     onDelete: () => {},
     onMerge: () => {},
     onOpenNote: () => {},
+    tab: "voice",
     person: detail({
       clipCount: 7,
       clipMeetings: 1,
@@ -385,4 +400,154 @@ test("the voice targets mirror the rule main applies", async () => {
   const renderer = await import("../../src/components/people/voiceProgress.ts");
   assert.equal(renderer.CONFIDENT_MIN_LINES, main.CONFIDENT_MIN_LINES);
   assert.equal(renderer.CONFIDENT_MIN_MEETINGS, main.CONFIDENT_MIN_MEETINGS);
+});
+
+const att = (name, spoke = false, key = `p:${name.toLowerCase()}`) => ({ key, name, spoke });
+
+const meeting = (overrides = {}) => ({
+  noteId: 11,
+  title: "Weekly",
+  date: Date.UTC(2026, 11, 8, 9, 30),
+  folderId: null,
+  spaceId: 1,
+  spoke: true,
+  invited: true,
+  lines: 4,
+  recordingExpiresAt: null,
+  others: [],
+  unnamed: 0,
+  lengthMs: 45 * 60_000,
+  ...overrides,
+});
+
+async function renderPerson(person, { tab, filters } = {}) {
+  await ensureI18n();
+  const { PersonDetail } = await import("../../src/components/people/PersonDetail.tsx");
+  return renderStatic(PersonDetail, { ...rowProps, person, tab, filters });
+}
+
+test("a person's page opens on Meetings with cards, Voice holds the voice card", async () => {
+  const html = await renderPerson(
+    detail({ meetings: [meeting({ title: "Kickoff", others: [att("Erik", true)] })] }),
+    { tab: "meetings" }
+  );
+  assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*>Meetings/);
+  assert.match(html, /role="tab"[^>]*aria-selected="false"[^>]*>Voice/);
+  assert.match(html, /Kickoff/);
+  assert.match(html, /With Erik/);
+  assert.match(html, /id="person-meeting-11"/);
+  assert.doesNotMatch(html, /verified clips/);
+});
+
+test("the Meetings tab is the default when no tab is given", async () => {
+  const html = await renderPerson(detail({ meetings: [meeting({ title: "Kickoff" })] }));
+  assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*>Meetings/);
+  assert.match(html, /person-meeting-11/);
+});
+
+test("the Voice tab shows today's voice content and no meeting cards", async () => {
+  const html = await renderPerson(detail({ meetings: [meeting({ title: "Kickoff" })] }), {
+    tab: "voice",
+  });
+  assert.match(html, /verified clips|No voice yet/);
+  assert.doesNotMatch(html, /person-meeting-/);
+});
+
+test("the Voice tab label says how many suggestions wait", async () => {
+  const html = await renderPerson(detail({ suggestionCount: 4 }), { tab: "meetings" });
+  assert.match(html, />Voice<span[^>]*>4 to review</);
+});
+
+test("You's Meetings tab has no role filter and says People you meet most", async () => {
+  const html = await renderPerson(
+    detail({
+      key: "self",
+      isSelf: true,
+      name: "You",
+      meetings: [meeting({ others: [att("Erik", true)] })],
+    }),
+    { tab: "meetings" }
+  );
+  assert.doesNotMatch(html, /Only invited/);
+  assert.match(html, /People you meet most/);
+  assert.match(html, /Search your meetings/);
+  assert.match(html, /recorded since/);
+});
+
+test("someone else's Meetings tab has the role filter, chips and stats", async () => {
+  const html = await renderPerson(
+    detail({
+      name: "Maja Lind",
+      meetings: [
+        meeting({ noteId: 1, others: [att("Erik", true)] }),
+        meeting({
+          noteId: 2,
+          spoke: false,
+          lines: 0,
+          date: Date.UTC(2026, 9, 3, 9),
+          lengthMs: 15 * 60_000,
+          others: [att("Erik"), att("Lina", true)],
+        }),
+      ],
+    }),
+    { tab: "meetings" }
+  );
+  assert.match(html, /All 2/);
+  assert.match(html, /Spoke 1/);
+  assert.match(html, /Only invited 1/);
+  assert.match(html, /Together with/);
+  assert.match(html, /Search meetings with Maja/);
+  assert.match(html, /2 meetings · 1 h together · first met Oct 3, 2026/);
+  assert.match(html, /Maja spoke · 4 lines/);
+  assert.match(html, /December 2026/);
+  assert.match(html, /October 2026/);
+});
+
+test("an unnamed speaker is never hidden behind 'Just you and'", async () => {
+  const html = await renderPerson(detail({ meetings: [meeting({ others: [], unnamed: 1 })] }), {
+    tab: "meetings",
+  });
+  assert.doesNotMatch(html, /Just you and/);
+  assert.match(html, /1 unnamed/);
+});
+
+test("a meeting with nobody else reads 'Just you and' the person", async () => {
+  const html = await renderPerson(detail({ meetings: [meeting({ others: [] })] }), {
+    tab: "meetings",
+  });
+  assert.match(html, /Just you and Tomas/);
+});
+
+test("many others show two names, a count and at most four avatars", async () => {
+  const others = ["Ada", "Ben", "Cy", "Di", "Ed"].map((name) => att(name, true));
+  const html = await renderPerson(detail({ meetings: [meeting({ others, unnamed: 2 })] }), {
+    tab: "meetings",
+  });
+  assert.match(html, /With Ada, Ben, 3 more, and 2 unnamed/);
+  assert.equal((html.match(/ring-surface-primary/g) ?? []).length, 4);
+});
+
+test("filters that match nothing offer Clear filters", async () => {
+  const html = await renderPerson(detail({ meetings: [meeting({ title: "Kickoff" })] }), {
+    tab: "meetings",
+    filters: { query: "zzz", role: "all", withKey: null },
+  });
+  assert.match(html, /No meetings match/);
+  assert.match(html, /Clear filters/);
+  assert.doesNotMatch(html, /person-meeting-/);
+});
+
+test("a person with no meetings says so", async () => {
+  const html = await renderPerson(detail({ meetings: [] }), { tab: "meetings" });
+  assert.match(html, /No recorded meetings\./);
+});
+
+test("going back to someone who is gone falls back to the first person", async () => {
+  const { findSamePerson } = await import("../../src/components/people/usePeople.ts");
+  const list = [summary({ key: "p:1" }), summary({ key: "p:2", profileId: 2, email: "b@x.io" })];
+  assert.equal(findSamePerson(list, summary({ key: "gone", profileId: null, email: null })), null);
+  assert.equal(
+    findSamePerson(list, summary({ key: "p:2", profileId: null, email: null })).key,
+    "p:2"
+  );
 });

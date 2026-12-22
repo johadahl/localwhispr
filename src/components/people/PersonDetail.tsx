@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, MoreHorizontal, Play, Trash2, Users } from "../icons";
 import { cn } from "../lib/utils";
@@ -19,7 +19,9 @@ import { bucketFor, loadGroup, useLineMove } from "./groupMove";
 import { SuggestedClips } from "./SuggestedClips";
 import { ProgressBar, TrainingSession } from "./TrainingSession";
 import { VoiceClipList } from "./VoiceClipList";
-import { daysUntil, formatDay, voiceStateLabel } from "./peopleFormat";
+import { formatDay, voiceStateLabel } from "./peopleFormat";
+import { PersonMeetingsTab } from "./PersonMeetingsTab";
+import { NO_MEETING_FILTERS, type MeetingFilters, type PersonTab } from "./personMeetings";
 import { isYouSpeakerName } from "../../utils/transcriptSpeakerState";
 import { CONFIDENT_MIN_MEETINGS, progressPart, rightPart } from "./voiceProgress";
 import type {
@@ -43,7 +45,14 @@ interface PersonDetailProps {
   onDelete: () => void;
   onMerge: (intoKey: string) => void;
   onOpenNote: (meeting: PersonMeeting) => void;
+  tab?: PersonTab;
+  onTabChange?: (tab: PersonTab) => void;
+  filters?: MeetingFilters;
+  onFiltersChange?: (filters: MeetingFilters) => void;
+  scrollToNoteId?: number | null;
 }
+
+const TABS: PersonTab[] = ["meetings", "voice"];
 
 export function PersonDetail({
   person,
@@ -53,6 +62,11 @@ export function PersonDetail({
   onDelete,
   onMerge,
   onOpenNote,
+  tab = "meetings",
+  onTabChange,
+  filters = NO_MEETING_FILTERS,
+  onFiltersChange,
+  scrollToNoteId = null,
 }: PersonDetailProps) {
   const { t, i18n } = useTranslation();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -146,28 +160,52 @@ export function PersonDetail({
         )}
       </div>
 
-      <div className="flex flex-col gap-3">
-        <MovedNotice moved={moved} error={moveError} busy={moving} onUndo={() => void undo()} />
-        {person.groupMismatches.map((mismatch) => (
-          <MismatchBanner
-            key={`${mismatch.noteId}|${mismatch.namedName}|${mismatch.soundsLike.profileId ?? mismatch.soundsLike.name}`}
-            mismatch={mismatch}
-            moving={moving}
-            onMove={() => void moveMismatch(mismatch)}
-            onReview={() =>
-              setGroup({
-                noteId: mismatch.noteId,
-                namedName: mismatch.namedName,
-                noteTitle: mismatch.noteTitle ?? "",
-              })
-            }
+      <PersonTabs
+        tab={tab}
+        meetingCount={person.meetings.length}
+        reviewCount={person.suggestionCount}
+        onChange={(next) => onTabChange?.(next)}
+      />
+
+      {tab === "meetings" ? (
+        <div role="tabpanel" id="person-tabpanel-meetings" aria-labelledby="person-tab-meetings">
+          <PersonMeetingsTab
+            person={person}
+            people={people}
+            filters={filters}
+            onFiltersChange={(next) => onFiltersChange?.(next)}
+            onOpenNote={onOpenNote}
+            scrollToNoteId={scrollToNoteId}
           />
-        ))}
-        <VoiceCard person={person} onTrain={() => setTraining(true)} />
-        <MeetingsCard meetings={person.meetings} onOpenNote={onOpenNote} />
-        <VoiceClipList clips={person.clips} onRemove={onRemoveClip} />
-        <SuggestedClips person={person} people={people} onAnswer={answerRow} />
-      </div>
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id="person-tabpanel-voice"
+          aria-labelledby="person-tab-voice"
+          className="flex flex-col gap-3"
+        >
+          <MovedNotice moved={moved} error={moveError} busy={moving} onUndo={() => void undo()} />
+          {person.groupMismatches.map((mismatch) => (
+            <MismatchBanner
+              key={`${mismatch.noteId}|${mismatch.namedName}|${mismatch.soundsLike.profileId ?? mismatch.soundsLike.name}`}
+              mismatch={mismatch}
+              moving={moving}
+              onMove={() => void moveMismatch(mismatch)}
+              onReview={() =>
+                setGroup({
+                  noteId: mismatch.noteId,
+                  namedName: mismatch.namedName,
+                  noteTitle: mismatch.noteTitle ?? "",
+                })
+              }
+            />
+          ))}
+          <VoiceCard person={person} onTrain={() => setTraining(true)} />
+          <VoiceClipList clips={person.clips} onRemove={onRemoveClip} />
+          <SuggestedClips person={person} people={people} onAnswer={answerRow} />
+        </div>
+      )}
 
       <TrainingSession
         person={person}
@@ -351,53 +389,74 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
-function MeetingsCard({
-  meetings,
-  onOpenNote,
+function PersonTabs({
+  tab,
+  meetingCount,
+  reviewCount,
+  onChange,
 }: {
-  meetings: PersonMeeting[];
-  onOpenNote: (meeting: PersonMeeting) => void;
+  tab: PersonTab;
+  meetingCount: number;
+  reviewCount: number;
+  onChange: (tab: PersonTab) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const refs = useRef<Record<PersonTab, HTMLButtonElement | null>>({ meetings: null, voice: null });
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = TABS.indexOf(tab);
+    let next: PersonTab | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+      const forward = (event.key === "ArrowRight") !== rtl;
+      next = TABS[(index + (forward ? 1 : TABS.length - 1)) % TABS.length];
+    } else if (event.key === "Home") next = TABS[0];
+    else if (event.key === "End") next = TABS[TABS.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    onChange(next);
+    refs.current[next]?.focus();
+  };
   return (
-    <section className="rounded-lg border border-default bg-surface-primary px-3.5 py-3">
-      <h3 className="text-xs font-medium uppercase tracking-wide text-secondary">
-        {t("people.meetings.title")}
-      </h3>
-      {meetings.length === 0 ? (
-        <p className="mt-1.5 text-xs text-tertiary">{t("people.meetings.empty")}</p>
-      ) : (
-        <ul className="mt-1">
-          {meetings.map((meeting, index) => {
-            const days = daysUntil(meeting.recordingExpiresAt);
-            const kept =
-              days == null
-                ? null
-                : days <= 0
-                  ? t("people.meetings.recordingDeleted")
-                  : t("people.meetings.recordingKept", { count: days });
-            const meta = [
-              formatDay(meeting.date, i18n.language),
-              meeting.spoke ? t("people.meetings.spoke") : t("people.meetings.invitedOnly"),
-              kept,
-            ].filter(Boolean);
-            return (
-              <li key={meeting.noteId} className={cn(index > 0 && "border-t border-default")}>
-                <button
-                  type="button"
-                  onClick={() => onOpenNote(meeting)}
-                  className="flex w-full items-baseline justify-between gap-3 rounded-sm py-1.5 text-start hover:bg-text-primary/3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-                >
-                  <span dir="auto" className="min-w-0 truncate text-sm text-primary">
-                    {meeting.title || t("people.untitledMeeting")}
-                  </span>
-                  <span className="shrink-0 text-[11px] text-tertiary">{meta.join(" · ")}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <div
+      role="tablist"
+      aria-label={t("people.tabs.label")}
+      onKeyDown={onKeyDown}
+      className="mb-4 flex gap-5 border-b border-default"
+    >
+      {TABS.map((id) => {
+        const selected = tab === id;
+        return (
+          <button
+            key={id}
+            ref={(element) => {
+              refs.current[id] = element;
+            }}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            id={`person-tab-${id}`}
+            aria-controls={`person-tabpanel-${id}`}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(id)}
+            className={cn(
+              "-mb-px inline-flex items-center gap-1.5 border-b-2 pt-1 pb-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus",
+              selected
+                ? "border-brand-solid font-medium text-primary"
+                : "border-transparent text-secondary hover:text-primary"
+            )}
+          >
+            {t(`people.tabs.${id}`)}
+            {id === "meetings" && meetingCount > 0 && (
+              <span className="text-xs text-tertiary tabular-nums">{meetingCount}</span>
+            )}
+            {id === "voice" && reviewCount > 0 && (
+              <span className="rounded-full bg-brand-solid px-1.5 py-px text-[10px] font-medium text-on-solid tabular-nums">
+                {t("people.suggestions.toReview", { count: reviewCount })}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }

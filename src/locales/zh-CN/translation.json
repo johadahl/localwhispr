@@ -4922,6 +4922,11 @@
       "description": "其语音片段会被删除，应用将不再识别这个声音。转录中已有的名字会保留。",
       "confirm": "删除"
     },
+    "tabs": {
+      "meetings": "会议",
+      "voice": "声音",
+      "label": "人员页面分区"
+    },
     "voice": {
       "title": "声音",
       "confident": "可靠 · 自动标记为 {{name}}",
@@ -4938,13 +4943,44 @@
       "noReviews": "尚无检查"
     },
     "meetings": {
-      "title": "会议",
       "empty": "没有录制的会议。",
-      "spoke": "有发言",
-      "invitedOnly": "受邀，未发言",
       "recordingKept_one": "录音还保留 {{count}} 天",
       "recordingKept_other": "录音还保留 {{count}} 天",
-      "recordingDeleted": "录音已删除"
+      "recordingDeleted": "录音已删除",
+      "statsTogether_one": "{{count}} 次会议 · 共 {{duration}} · 首次见面 {{date}}",
+      "statsTogether_other": "{{count}} 次会议 · 共 {{duration}} · 首次见面 {{date}}",
+      "statsRecorded_one": "{{count}} 次会议 · 自 {{date}} 起录制 {{duration}}",
+      "statsRecorded_other": "{{count}} 次会议 · 自 {{date}} 起录制 {{duration}}",
+      "statsCount_one": "自 {{date}} 起 {{count}} 次会议",
+      "statsCount_other": "自 {{date}} 起 {{count}} 次会议",
+      "statsOnly_one": "{{count}} 次会议",
+      "statsOnly_other": "{{count}} 次会议",
+      "durationHours": "{{hours}} 小时",
+      "durationMinutes": "{{minutes}} 分钟",
+      "durationHoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
+      "search": "搜索与 {{name}} 的会议",
+      "searchSelf": "搜索你的会议",
+      "filterLabel": "参与方式",
+      "filterAll": "全部 {{count}}",
+      "filterSpoke": "有发言 {{count}}",
+      "filterInvited": "仅受邀 {{count}}",
+      "togetherWith": "一起参会的人",
+      "meetMost": "你最常见面的人",
+      "with": "与会者：{{list}}",
+      "justYouAnd": "只有你和 {{name}}",
+      "justYou": "只有你",
+      "moreNamed_one": "另外 {{count}} 人",
+      "moreNamed_other": "另外 {{count}} 人",
+      "unnamedCount_one": "{{count}} 位未命名",
+      "unnamedCount_other": "{{count}} 位未命名",
+      "noSummary": "还没有 AI 摘要。打开会议即可生成。",
+      "spokeLines_one": "{{name}} 有发言 · {{count}} 行",
+      "spokeLines_other": "{{name}} 有发言 · {{count}} 行",
+      "invitedChip": "受邀 · 未发言",
+      "undated": "无日期",
+      "noMatches": "没有匹配的会议",
+      "noMatchesHint": "换个词试试，或清除筛选条件。",
+      "clearFilters": "清除筛选"
     },
     "clips": {
       "title": "语音片段",
@@ -5035,6 +5071,10 @@
       },
       "unverified": "未验证",
       "loadingNext": "正在加载下一个片段…"
+    },
+    "back": {
+      "trail": "面包屑导航",
+      "tooltip": "返回 {{name}} (⌘[)"
     }
   }
 }

@@ -4937,6 +4937,11 @@
       "description": "Ses extraits de voix sont supprimés et l'app ne la reconnaît plus. Les noms déjà présents dans vos transcriptions restent.",
       "confirm": "Supprimer"
     },
+    "tabs": {
+      "meetings": "Réunions",
+      "voice": "Voix",
+      "label": "Sections de la fiche"
+    },
     "voice": {
       "title": "Voix",
       "confident": "Fiable · nomme {{name}} automatiquement",
@@ -4954,14 +4959,52 @@
       "noReviews": "aucune vérification"
     },
     "meetings": {
-      "title": "Réunions",
       "empty": "Aucune réunion enregistrée.",
-      "spoke": "a parlé",
-      "invitedOnly": "invité, n'a pas parlé",
       "recordingKept_one": "enregistrement conservé encore {{count}} jour",
       "recordingKept_many": "enregistrement conservé encore {{count}} jours",
       "recordingKept_other": "enregistrement conservé encore {{count}} jours",
-      "recordingDeleted": "enregistrement supprimé"
+      "recordingDeleted": "enregistrement supprimé",
+      "statsTogether_one": "{{count}} réunion · {{duration}} ensemble · première rencontre le {{date}}",
+      "statsTogether_many": "{{count}} réunions · {{duration}} ensemble · première rencontre le {{date}}",
+      "statsTogether_other": "{{count}} réunions · {{duration}} ensemble · première rencontre le {{date}}",
+      "statsRecorded_one": "{{count}} réunion · {{duration}} d'enregistrement depuis le {{date}}",
+      "statsRecorded_many": "{{count}} réunions · {{duration}} d'enregistrement depuis le {{date}}",
+      "statsRecorded_other": "{{count}} réunions · {{duration}} d'enregistrement depuis le {{date}}",
+      "statsCount_one": "{{count}} réunion depuis le {{date}}",
+      "statsCount_many": "{{count}} réunions depuis le {{date}}",
+      "statsCount_other": "{{count}} réunions depuis le {{date}}",
+      "statsOnly_one": "{{count}} réunion",
+      "statsOnly_many": "{{count}} réunions",
+      "statsOnly_other": "{{count}} réunions",
+      "durationHours": "{{hours}} h",
+      "durationMinutes": "{{minutes}} min",
+      "durationHoursMinutes": "{{hours}} h {{minutes}} min",
+      "search": "Rechercher les réunions avec {{name}}",
+      "searchSelf": "Rechercher dans vos réunions",
+      "filterLabel": "Participation",
+      "filterAll": "Toutes {{count}}",
+      "filterSpoke": "A parlé {{count}}",
+      "filterInvited": "Invité seulement {{count}}",
+      "togetherWith": "Avec",
+      "meetMost": "Les personnes que vous voyez le plus",
+      "with": "Avec {{list}}",
+      "justYouAnd": "Juste vous et {{name}}",
+      "justYou": "Juste vous",
+      "moreNamed_one": "{{count}} autre",
+      "moreNamed_many": "{{count}} autres",
+      "moreNamed_other": "{{count}} autres",
+      "unnamedCount_one": "{{count}} sans nom",
+      "unnamedCount_many": "{{count}} sans nom",
+      "unnamedCount_other": "{{count}} sans nom",
+      "noSummary": "Pas encore de résumé IA. Ouvrez la réunion pour en rédiger un.",
+      "spokeLines_one": "{{name}} a parlé · {{count}} ligne",
+      "spokeLines_many": "{{name}} a parlé · {{count}} lignes",
+      "spokeLines_other": "{{name}} a parlé · {{count}} lignes",
+      "invitedChip": "Invité · n'a pas parlé",
+      "undated": "Sans date",
+      "noMatches": "Aucune réunion ne correspond",
+      "noMatchesHint": "Essayez un autre mot ou effacez les filtres.",
+      "clearFilters": "Effacer les filtres"
     },
     "clips": {
       "title": "Extraits de voix",
@@ -5056,6 +5099,10 @@
       },
       "unverified": "Non vérifié",
       "loadingNext": "Chargement de l'extrait suivant…"
+    },
+    "back": {
+      "trail": "Fil d'Ariane",
+      "tooltip": "Revenir à {{name}} (⌘[)"
     }
   }
 }

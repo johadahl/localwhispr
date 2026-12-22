@@ -47,13 +47,30 @@ export function findSamePerson(people: PersonSummary[], previous: PersonSummary 
   );
 }
 
-export function usePeople() {
+export function usePeople(initialKey: string | null = null) {
   const [people, setPeople] = useState<PersonSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [detail, setDetail] = useState<PersonDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const selectedRef = useRef<PersonSummary | null>(null);
+  const selectedRef = useRef<PersonSummary | null>(
+    initialKey
+      ? {
+          key: initialKey,
+          profileId: null,
+          name: "",
+          email: initialKey.startsWith("e:") ? initialKey.slice(2) : null,
+          isSelf: initialKey === "self",
+          state: "none",
+          clipCount: 0,
+          clipMeetings: 0,
+          review: null,
+          meetingCount: 0,
+          lastMetAt: null,
+          suggestionCount: 0,
+        }
+      : null
+  );
   const detailRef = useRef<PersonDetail | null>(null);
   detailRef.current = detail;
   const loadIdRef = useRef(0);
