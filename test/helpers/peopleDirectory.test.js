@@ -323,34 +323,29 @@ test("a voice without an email and an invitee with the same name are listed once
   }
 });
 
-test("You named in the UI language is You, not another attendee", async () => {
-  const { changeLanguage } = require("../../src/helpers/i18nMain.js");
-  changeLanguage("de");
-  try {
-    const list = single(
-      {
-        participants: JSON.stringify([{ email: "kim@example.com", displayName: "Kim" }]),
-        transcript: JSON.stringify([
-          { source: "mic", speaker: "you", timestamp: 0, text: "hallo", speakerName: "Du" },
-          { source: "system", speaker: "spk_1", timestamp: 5, text: "ja" },
-        ]),
-      },
-      {
-        mappingsByNote: new Map([
-          [9, new Map([["spk_1", { profile_id: null, display_name: "Du" }]])],
-        ]),
-      }
-    );
-    const you = list.find((p) => p.isSelf);
-    assert.equal(you.meetings[0].lines, 2);
-    assert.deepEqual(
-      you.meetings[0].others.map((o) => o.name),
-      ["Kim"]
-    );
-    assert.deepEqual(list.find((p) => p.name === "Kim").meetings[0].others, []);
-  } finally {
-    changeLanguage("en");
-  }
+test("a speaker named with You's label in any language is never listed as someone else", () => {
+  const list = single(
+    {
+      participants: JSON.stringify([{ email: "kim@example.com", displayName: "Kim" }]),
+      transcript: JSON.stringify([
+        { source: "mic", speaker: "you", timestamp: 0, text: "hallo", speakerName: "Du" },
+        { source: "system", speaker: "spk_1", timestamp: 5, text: "oui" },
+      ]),
+    },
+    {
+      mappingsByNote: new Map([
+        [9, new Map([["spk_1", { profile_id: null, display_name: "Vous" }]])],
+      ]),
+    }
+  );
+  const you = list.find((p) => p.isSelf);
+  assert.deepEqual(
+    you.meetings[0].others.map((o) => o.name),
+    ["Kim"]
+  );
+  const kim = list.find((p) => p.name === "Kim");
+  assert.deepEqual(kim.meetings[0].others, []);
+  assert.equal(kim.meetings[0].unnamed, 0);
 });
 
 test("a person whose name is another language's You stays that person", async () => {

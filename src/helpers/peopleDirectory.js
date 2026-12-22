@@ -5,7 +5,7 @@ const {
 } = require("./meetingRecordingTimeline");
 const { meetingLengthMs } = require("./meetingLength");
 const { NON_PERSON_CALENDAR_ADDRESS } = require("./eventAttendees");
-const { i18nMain } = require("./i18nMain");
+const { i18nMain, SUPPORTED_UI_LANGUAGES } = require("./i18nMain");
 const { cosine, scorePersonVoice } = require("./voiceMatcher");
 
 const MIN_SUGGESTION_MS = 1500;
@@ -30,18 +30,20 @@ const normalizeName = (name) =>
   String(name || "")
     .trim()
     .toLowerCase();
-const YOU_LABEL_KEYS = ["notes.speaker.you", "transcript.speaker.you"];
-let youNames = { language: null, names: null };
-const isYouName = (name) => {
-  if (youNames.language !== i18nMain.language) {
-    const names = new Set(["you"]);
-    for (const key of YOU_LABEL_KEYS) {
-      const label = normalizeName(i18nMain.t(key));
-      if (label && label !== key) names.add(label);
+const isYouName = (name) => normalizeName(name) === "you";
+let youLabels = null;
+const isYouLabel = (name) => {
+  if (!youLabels) {
+    youLabels = new Set(["you"]);
+    for (const language of SUPPORTED_UI_LANGUAGES) {
+      const t = i18nMain.getFixedT(language);
+      for (const key of ["notes.speaker.you", "transcript.speaker.you"]) {
+        const label = normalizeName(t(key));
+        if (label && label !== key) youLabels.add(label);
+      }
     }
-    youNames = { language: i18nMain.language, names };
   }
-  return youNames.names.has(normalizeName(name));
+  return youLabels.has(normalizeName(name));
 };
 const profileKey = (id) => `p:${id}`;
 const emailKey = (email) => `e:${normalizeEmail(email)}`;
@@ -218,11 +220,7 @@ function buildPeople({
     for (const seg of note.transcript) {
       let person = null;
       let name = null;
-      const mapped = seg?.speaker ? mappings.get(seg.speaker) : null;
-      const mappedPerson =
-        mapped?.profile_id != null ? people.get(profileKey(mapped.profile_id)) : null;
-      const selfLine =
-        mappedPerson && mappedPerson !== selfPerson ? false : isSelfLine(seg, mappings);
+      const selfLine = isSelfLine(seg, mappings);
       if (selfLine) {
         person = selfPerson;
       } else {
@@ -233,6 +231,10 @@ function buildPeople({
         } else if (name) {
           person = byName.get(normalizeName(name)) || null;
         }
+      }
+      if (!person && name && isYouLabel(name)) {
+        if (seg?.speaker) resolvedSpeakers.add(seg.speaker);
+        continue;
       }
       if (!person && name && normalizeName(name)) {
         const key = `n:${normalizeName(name)}`;
