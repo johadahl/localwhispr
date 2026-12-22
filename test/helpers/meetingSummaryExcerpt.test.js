@@ -178,3 +178,11 @@ test("angle-bracket text the note shows as written stays in the excerpt", () => 
     "Bold and span next"
   );
 });
+
+test("the note's own private-use characters stay as written", () => {
+  assert.equal(
+    summaryExcerpt("## Summary\n\uE001 Build `deploy` done"),
+    "\uE001 Build deploy done"
+  );
+  assert.equal(summaryExcerpt("## Summary\n`\uE000` and \\*x"), "\uE000 and *x");
+});

@@ -10,7 +10,6 @@ const TASK_BOX = /^\[[ xX]\](?:\s+|$)/;
 const PLACEHOLDER_BASE = 0xe000;
 const PLACEHOLDER_LIMIT = 0x1900;
 const PLACEHOLDER = /[\uE000-\uF8FF]/g;
-const PLACEHOLDER_TEST = /[\uE000-\uF8FF]/;
 const HTML_TAG =
   /<\/?(?:a|abbr|b|blockquote|br|code|del|details|div|em|font|h[1-6]|hr|i|img|ins|kbd|li|mark|ol|p|pre|s|small|span|strike|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul)(?:\s[^<>]*)?\/?>/gi;
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
@@ -84,13 +83,19 @@ function stripBlockMarkers(line) {
 
 function stripInline(text) {
   const kept = [];
+  const literal = new Set();
   const keep = (value) => {
     if (kept.length >= PLACEHOLDER_LIMIT) return value;
     kept.push(value);
     return String.fromCharCode(PLACEHOLDER_BASE + kept.length - 1);
   };
+  const keepLiteral = (char) => {
+    if (kept.length >= PLACEHOLDER_LIMIT) return "";
+    literal.add(kept.length);
+    return keep(char);
+  };
   const plain = text
-    .replace(PLACEHOLDER, keep)
+    .replace(PLACEHOLDER, keepLiteral)
     .replace(/<!--.*?-->/g, "")
     .replace(/\\([!-/:-@[-`{-~])/g, (_, char) => keep(char))
     .replace(/(`+)(.+?)\1(?!`)/g, (_, _ticks, code) => keep(code.trim()))
@@ -108,14 +113,14 @@ function stripInline(text) {
     .replace(/(^|[^\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])/g, "$1$2")
     .replace(/(^|[^\w])_(?=[^\s_])(.+?)(?<=[^\s_])_(?!\w)/g, "$1$2")
     .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name]);
-  let restored = plain;
-  for (let pass = 0; pass < 3 && PLACEHOLDER_TEST.test(restored); pass++) {
-    restored = restored.replace(PLACEHOLDER, (char) => {
-      const value = kept[char.charCodeAt(0) - PLACEHOLDER_BASE];
-      return value === undefined ? char : value;
+  const expand = (value) =>
+    value.replace(PLACEHOLDER, (char) => {
+      const index = char.charCodeAt(0) - PLACEHOLDER_BASE;
+      const stored = kept[index];
+      if (stored === undefined) return char;
+      return literal.has(index) ? stored : expand(stored);
     });
-  }
-  return restored;
+  return expand(plain);
 }
 
 function cutAtWord(text, maxChars) {

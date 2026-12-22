@@ -135,11 +135,11 @@ export function MeetingCard({
             <span className="rounded-full bg-green-surface px-2 py-0.5 text-[11px] text-green">
               {t("people.meetings.spokeLines", { name: speaker, count: meeting.lines })}
             </span>
-          ) : (
+          ) : meeting.invited ? (
             <span className="rounded-full bg-amber-surface px-2 py-0.5 text-[11px] text-amber">
               {t("people.meetings.invitedChip")}
             </span>
-          )}
+          ) : null}
           {kept && (
             <span className="rounded-full bg-text-primary/5 px-2 py-0.5 text-[11px] text-tertiary">
               {kept}

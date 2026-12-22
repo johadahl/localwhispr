@@ -5,6 +5,7 @@ const {
 } = require("./meetingRecordingTimeline");
 const { meetingLengthMs } = require("./meetingLength");
 const { NON_PERSON_CALENDAR_ADDRESS } = require("./eventAttendees");
+const { i18nMain, SUPPORTED_UI_LANGUAGES } = require("./i18nMain");
 const { cosine, scorePersonVoice } = require("./voiceMatcher");
 
 const MIN_SUGGESTION_MS = 1500;
@@ -29,7 +30,20 @@ const normalizeName = (name) =>
   String(name || "")
     .trim()
     .toLowerCase();
-const isYouName = (name) => normalizeName(name) === "you";
+let youNames = null;
+const isYouName = (name) => {
+  if (!youNames) {
+    youNames = new Set(["you"]);
+    for (const language of SUPPORTED_UI_LANGUAGES) {
+      const t = i18nMain.getFixedT(language);
+      for (const key of ["notes.speaker.you", "transcript.speaker.you"]) {
+        const label = normalizeName(t(key));
+        if (label && label !== key) youNames.add(label);
+      }
+    }
+  }
+  return youNames.has(normalizeName(name));
+};
 const profileKey = (id) => `p:${id}`;
 const emailKey = (email) => `e:${normalizeEmail(email)}`;
 
@@ -242,13 +256,21 @@ function buildPeople({
     const emailedNames = new Set(
       linkedOthers.filter((person) => person.email).map((person) => normalizeName(person.name))
     );
+    const merged = linkedOthers.filter(
+      (person) => !person.email && emailedNames.has(normalizeName(person.name))
+    );
+    const mergedSpoke = new Set(
+      merged
+        .filter((person) => person.meetings.get(note.id).spoke)
+        .map((person) => normalizeName(person.name))
+    );
     const attendees = [
       ...linkedOthers
-        .filter((person) => person.email || !emailedNames.has(normalizeName(person.name)))
+        .filter((person) => !merged.includes(person))
         .map((person) => ({
           key: person.key,
           name: person.name || "",
-          spoke: person.meetings.get(note.id).spoke,
+          spoke: person.meetings.get(note.id).spoke || mergedSpoke.has(normalizeName(person.name)),
         })),
       ...[...namedOnly.values()].filter((entry) => !linkedNames.has(normalizeName(entry.name))),
     ].sort(

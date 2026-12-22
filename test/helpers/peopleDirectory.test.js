@@ -323,6 +323,63 @@ test("a voice without an email and an invitee with the same name are listed once
   }
 });
 
+test("You named in another UI language is You, not another attendee", () => {
+  const list = single(
+    {
+      participants: JSON.stringify([{ email: "kim@example.com", displayName: "Kim" }]),
+      transcript: JSON.stringify([
+        { source: "mic", speaker: "you", timestamp: 0, text: "hallo", speakerName: "Du" },
+        { source: "system", speaker: "spk_1", timestamp: 5, text: "bonjour" },
+      ]),
+    },
+    {
+      mappingsByNote: new Map([
+        [9, new Map([["spk_1", { profile_id: null, display_name: "Vous" }]])],
+      ]),
+    }
+  );
+  const you = list.find((p) => p.isSelf);
+  assert.equal(you.meetings[0].spoke, true);
+  assert.deepEqual(
+    you.meetings[0].others.map((o) => o.name),
+    ["Kim"]
+  );
+  const kim = list.find((p) => p.name === "Kim");
+  assert.deepEqual(kim.meetings[0].others, []);
+});
+
+test("a speaking voice merged into a silent invitee of the same name keeps 'spoke'", () => {
+  const list = single(
+    {
+      participants: JSON.stringify([
+        { email: "ana@example.com", displayName: "Ana" },
+        { email: "maja@example.com", displayName: "Maja Berg" },
+        { email: "zed@example.com", displayName: "Zed" },
+      ]),
+      transcript: JSON.stringify([
+        { source: "system", speaker: "spk_1", timestamp: 0, text: "hello" },
+      ]),
+    },
+    {
+      profiles: [{ id: 3, display_name: "Maja Berg", email: null, is_self: 0, clipEmbeddings: [] }],
+      states: new Map([
+        [3, { state: "learning", clipCount: 0, clipMeetingCount: 0, review: null }],
+      ]),
+      mappingsByNote: new Map([
+        [9, new Map([["spk_1", { profile_id: 3, display_name: "Maja Berg" }]])],
+      ]),
+    }
+  );
+  const ana = list.find((p) => p.name === "Ana");
+  assert.deepEqual(
+    ana.meetings[0].others.map((o) => [o.name, o.spoke]),
+    [
+      ["Maja Berg", true],
+      ["Zed", false],
+    ]
+  );
+});
+
 test("each meeting carries its length", () => {
   const tomas = people().find((p) => p.key === "p:7");
   assert.equal(tomas.meetings[0].lengthMs, 80_000);

@@ -41,6 +41,7 @@ test("the People trail shows beside Back to notes in the side-panel layout", asy
   const html = await topBar({ isSidePanelLayout: true });
   assert.match(html, /Back to notes/);
   assert.match(html, /id="people-trail"/);
+  assert.match(html, /class="[^"]*col-span-2/);
 });
 
 test("the side-panel layout shows no trail when nothing was opened from People", async () => {

@@ -474,6 +474,21 @@ test("You's Meetings tab has no role filter and says People you meet most", asyn
   assert.match(html, /recorded since/);
 });
 
+test("a meeting You was neither invited to nor spoke in says neither on You's page", async () => {
+  const html = await renderPerson(
+    detail({
+      key: "self",
+      isSelf: true,
+      name: "You",
+      meetings: [meeting({ title: "Podcast upload", spoke: false, invited: false, lines: 0 })],
+    }),
+    { tab: "meetings" }
+  );
+  assert.match(html, /Podcast upload/);
+  assert.doesNotMatch(html, /Invited · didn/);
+  assert.doesNotMatch(html, /You spoke/);
+});
+
 test("someone else's Meetings tab has the role filter, chips and stats", async () => {
   const html = await renderPerson(
     detail({
